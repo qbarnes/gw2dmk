@@ -106,6 +106,10 @@ test_repair(void)
 	CHECK_EQ(mstats.errcount, 0);
 	CHECK_EQ(mstats.reused_sectors, 1);
 
+	/* The reused sector is the last on the track, so its length
+	 * comes from the previous read's track length. */
+	CHECK_EQ(merged.track_len, TRK_LEN);
+
 	/* The whole track buffer is written to the DMK, so nothing past
 	 * the merged data may be left over from the stack. */
 	int	stray = 0;

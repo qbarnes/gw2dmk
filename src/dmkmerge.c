@@ -164,7 +164,8 @@ merge_sectors(struct dmk_track *trk_merged,
 			     prev++) {
 				int seclen = dmk_get_phys_sector_len(
 						dmk_merged_track, prev,
-						trk_merged->track_len);
+						trk_merged->track_len -
+							DMK_TKHDR_SIZE);
 
 				if (dmk_get_sector_num(prev_sec) != secnum)
 					continue;
