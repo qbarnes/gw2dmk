@@ -38,6 +38,7 @@ struct extra_track_info {
 	int		max_sides;
 	int		fmtimes;
 	int		iam_pos;
+	int		ignore;		/* DMK bytes to skip at track start */
 	int		rx02;
 	int		extra_bytes;
 	int		fill;

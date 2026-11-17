@@ -590,7 +590,7 @@ dmk2pulses(struct dmk_track *dmkt,
 	bool	bit = 0;
 	int	ret = 0;
 	int	prev_encoding = SKIP;
-	int	ignore = 0;
+	int	ignore = eti->ignore;
 	encoding = dmk_encoding[DMK_TKHDR_SIZE];
 
 	if (eti->iam_pos >= 0) {

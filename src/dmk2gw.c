@@ -269,6 +269,13 @@ parse_args(int argc,
 
 		case 'g':;
 			const int ign = strtol_strict(optarg, 10, "'g'");
+
+			if (ign <= -DMKRD_TRACKLEN_MAX ||
+			    ign >= DMKRD_TRACKLEN_MAX) {
+				msg_error("Option-argument to '%c' must "
+					  "be within a track length.\n", opt);
+				goto err_usage;
+			}
 			cmd_set->ignore = ign;
 			break;
 
@@ -753,6 +760,7 @@ dmk2gw(struct cmd_settings *cmd_set,
 		.max_sides   = cmd_set->max_sides,
 		.fmtimes     = 2 - !!(dmkf->header.options & DMK_SDEN_OPT),
 		.iam_pos     = cmd_set->iam_pos,
+		.ignore      = cmd_set->ignore,
 		.rx02	     = !!(dmkf->header.options & DMK_RX02_OPT),
 		.extra_bytes = extra_bytes,
 		.fill	     = cmd_set->fill,

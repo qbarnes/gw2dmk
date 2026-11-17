@@ -287,6 +287,15 @@ cmp -s "$tmp/f_base.bin" "$tmp/f_rateadj.bin" && \
 	fail "rateadj (-a) did not change the flux"
 cmp -s "$tmp/f_p90.bin" "$tmp/f_dither.bin" && \
 	fail "dither (--dither) did not change the flux"
+# -g was parsed and never used.  Skipping bytes shortens the stream and
+# padding ahead of the track (a negative count) lengthens it.
+d2g_flux "$tmp/f_ign.bin" -g 200
+d2g_flux "$tmp/f_pad.bin" -g -200
+sz_base=$(wc -c < "$tmp/f_base.bin")
+[ "$(wc -c < "$tmp/f_ign.bin")" -lt "$sz_base" ] || \
+	fail "ignore (-g 200) did not shorten the flux"
+[ "$(wc -c < "$tmp/f_pad.bin")" -gt "$sz_base" ] || \
+	fail "ignore (-g -200) did not lengthen the flux"
 # A zero rate adjustment (divide-by-zero) must be rejected, not accepted.
 if run_timeout 60 "$bld/dmk2gw" -a 0 -d a "$tmp/golden.dmk" \
 	> "$tmp/d9zero.log" 2>&1; then
