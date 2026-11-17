@@ -619,6 +619,72 @@ test_track_too_long(void)
 }
 
 
+/*
+ * Count the IDAM pointers on the decoded track.
+ */
+
+static int
+idam_count(void)
+{
+	int	n = 0;
+
+	while (n < DMK_MAX_SECTORS && trk_merged.idam_offset[n])
+		++n;
+
+	return n;
+}
+
+
+/*
+ * Seeing the first sector's ID again means the track has come round,
+ * but only once nearly a whole DMK track has been read.  Earlier than
+ * that it is a second sector with the same ID, and the track goes on.
+ */
+
+static void
+test_wraparound(void)
+{
+	static uint8_t	data[256];
+
+	memset(data, 0x6d, sizeof(data));
+
+	/* A duplicate of sector 1 a little under half way round a
+	 * 5.25-inch double-density track, six more sectors after it. */
+	struct fluxgen	fg = decode_setup();
+
+	mfm_fill(&fg, 0x4e, T_LEADIN);
+	for (int s = 1; s <= 9; ++s)
+		mfm_sector(&fg, 5, 0, s, data, 1);
+	mfm_sector(&fg, 5, 0, 1, data, 1);
+	for (int s = 10; s <= 15; ++s)
+		mfm_sector(&fg, 5, 0, s, data, 1);
+
+	decode_finish(&fg);
+
+	CHECK_EQ(idam_count(), 16);
+	CHECK_EQ(trk_merged_stats.good_sectors, 16);
+	CHECK_EQ(trk_merged_stats.errcount, 0);
+
+	/* Reading without the index, a whole track of 18 sectors and
+	 * then on round into the first two again. */
+	fg = decode_setup();
+	f2dsm.fdec.use_hole = false;
+
+	mfm_fill(&fg, 0x4e, T_LEADIN);
+	for (int s = 1; s <= 18; ++s)
+		mfm_sector(&fg, 5, 0, s, data, 1);
+	mfm_fill(&fg, 0x4e, T_LEADIN);
+	mfm_sector(&fg, 5, 0, 1, data, 1);
+	mfm_sector(&fg, 5, 0, 2, data, 1);
+
+	decode_end();
+
+	CHECK_EQ(idam_count(), 18);
+	CHECK_EQ(trk_merged_stats.good_sectors, 18);
+	CHECK_EQ(trk_merged_stats.errcount, 0);
+}
+
+
 static void
 test_encoding_name(void)
 {
@@ -660,6 +726,7 @@ main(void)
 	test_index_in_sector_cut_short();
 	test_sector_after_index();
 	test_track_too_long();
+	test_wraparound();
 
 	return test_exit("test_gwdecode");
 }

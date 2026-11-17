@@ -407,7 +407,7 @@ dmk_check_wraparound(struct flux2dmk_sm *f2dsm)
 	 */
 
 	if (dtsm->track_data_p - dtsm->trk_working.track - DMK_TKHDR_SIZE <
-	    (DMKRD_TRACKLEN_MIN - DMK_TKHDR_SIZE) * 95 / 100)
+	    (dtsm->header->tracklen - DMK_TKHDR_SIZE) * 95 / 100)
 		return 0;
 
 	uint16_t first_idamp = *dtsm->trk_working.idam_offset;
