@@ -11,6 +11,10 @@ else
 endif
 
 CFLAGS   = -O -g -Wall -Werror -Wfatal-errors
+
+# Have the compiler write each object's header dependencies to a .d
+# file next to it, read back in at the bottom of this makefile.
+override CPPFLAGS += -MMD -MP
 LDLIBS  += -lm
 
 ifeq ($(target_os),Windows)
@@ -95,9 +99,11 @@ deliverables	= $(bins) $(mans) LICENSE README.md
 tar_files	= $(deliverables) $(tar_extras)
 
 
+all_objs	= $(bin_objs) $(sim_objs) $(test_objs) $(check_objs)
+dep_files	= $(all_objs:.o=.d)
+
 clean_files	= $(bins) $(mans) $(sim_bins) $(test_bins) \
-		  $(bin_objs) $(sim_objs) $(test_objs) \
-		  $(check_bins) $(check_objs)
+		  $(all_objs) $(dep_files) $(check_bins)
 
 
 all: bins mans sim tests
@@ -121,64 +127,7 @@ check: $(check_bins)
 
 release: $(TARBALLGZ)
 
-msg.o: msg.c msg.h
-
-cfgfile.o: msg.h cfgfile.h cfgfile.c
-
-cmdutil.o: misc.h msg_levels.h msg.h greaseweazle.h gw.h gwfddrv.h \
-	   cmdutil.h cmdutil.c
-
-parsetracks.o: misc.h msg_levels.h msg.h greaseweazle.h gw.h \
-	   parsetracks.h parsetracks.c
-
-gw.o: misc.h msg_levels.h msg.h greaseweazle.h gw.h gw.c
-
-gwx.o: misc.h msg_levels.h msg.h greaseweazle.h gw.h gwx.h gwx.c
-
-gwreplay.o: misc.h msg_levels.h msg.h greaseweazle.h gw.h gwx.h \
-	   gwreplay.h gwreplay.c
-
-gwhisto.o: misc.h msg_levels.h msg.h greaseweazle.h gw.h gwx.h \
-	   gwhisto.h gwhisto.c
-
 gwhist.o gw2dmk.o dmk2gw.o: CFLAGS += '-DVERSION="$(VERSION)"'
-
-gwhist.o: gw.h gwx.h gwhisto.h msg_levels.h msg.h misc.h gwfddrv.h \
-	  cmdutil.h gwdetect.h gwscan.h cfgfile.h
-
-gwdetect.o: misc.h msg_levels.h msg.h greaseweazle.h gw.h gwx.h gwmedia.h \
-		gwhisto.h gwfddrv.h gwscan.h gw2dmkcmdset.h gwdetect.h \
-		gwdetect.c
-
-gwscan.o: gwscan.h gwscan_impl.h gwscan.c
-
-gwscan_darwin.o: gwscan.h gwscan_impl.h greaseweazle.h gwscan_darwin.c
-
-gwscan_linux.o: gwscan.h gwscan_impl.h greaseweazle.h gwscan_linux.c
-
-gwscan_win.o: gwscan.h gwscan_impl.h greaseweazle.h gwscan_win.c
-
-gwdecode.o: misc.h msg_levels.h msg.h greaseweazle.h gw.h gwx.h dmk.h \
-		gwmedia.h gwhisto.h gwdecode.h gwdecode.c
-
-gwmedia.o: misc.h msg_levels.h msg.h greaseweazle.h gw.h gwx.h \
-		gwmedia.h gwhisto.h gwmedia.c
-
-dmkmerge.o: msg.h dmk.h misc.h dmkmerge.h dmkmerge.c
-
-dmk.o: dmk.h misc.h dmk.c
-
-dmkx.o: dmk.h msg.h msg_levels.h misc.h dmkx.c
-
-secsize.o: dmk.h misc.h secsize.c
-
-gw2dmk.o: misc.h msg_levels.h msg.h greaseweazle.h gw.h gwx.h gwfddrv.h \
-		gw2dmkcmdset.h gwhisto.h dmk.h cmdutil.h parsetracks.h \
-		gwdetect.h gwscan.h cfgfile.h gwreplay.h gw2dmk.c
-
-dmk2gw.o: misc.h msg_levels.h msg.h greaseweazle.h gw.h gwx.h gwfddrv.h \
-		dmk2gwcmdset.h gwhisto.h dmk.h cmdutil.h gwdetect.h gwscan.h \
-		cfgfile.h dmk2gw.c
 
 gw2dmk$E: msg.o gw.o gwx.o gwhisto.o gwdetect.o gwscan.o gwscan_darwin.o \
 	gwscan_linux.o gwscan_win.o gwdecode.o gwmedia.o gwreplay.o dmk.o \
@@ -196,43 +145,11 @@ gwhist$E: msg.o gw.o gwx.o gwhisto.o gwdetect.o gwscan.o gwscan_darwin.o \
 
 $(sim_objs): CFLAGS += -I'$(inc_dir)'
 
-simclock.o: simclock.h simclock.c
-
-simpty.o: simpty.h simpty.c
-
-simbus.o: greaseweazle.h simbus.h simbus.c
-
-simgw.o: greaseweazle.h simgw.h simdrive.h simmedia.h simgw.c
-
-simdrive.o: simclock.h simdrive.h simmedia.h simdrive.c
-
-simfdadap.o: simfdadap.h simdrive.h simmedia.h simfdadap.c
-
-simmedia.o: simmedia.h simdmk.h simmedia.c
-
-simdmk.o: dmk.h dmkx.h msg.h msg_levels.h misc.h secsize.h gwencode.h \
-	greaseweazle.h gw.h gwx.h gwmedia.h gwhisto.h gwdecode.h crc.h \
-	simmedia.h simdmk.h simdmk.c
-
-simflux.o: greaseweazle.h gw.h gwx.h misc.h simflux.h simflux.c
-
-simproto.o: greaseweazle.h gw.h gwx.h misc.h simbus.h simclock.h \
-	simdrive.h simflux.h simgw.h simmedia.h simpty.h simproto.h \
-	simproto.c
-
-simctl.o: greaseweazle.h simbus.h simctl.h simdrive.h simgw.h \
-	simmedia.h simctl.c
-
-simmain.o: greaseweazle.h simclock.h simctl.h simdrive.h simfdadap.h \
-	simgw.h simmedia.h simproto.h simpty.h simmain.c
-
 gwsim: $(sim_objs) dmk.o dmkx.o gwdecode.o gwmedia.o secsize.o crc.o \
 	msg.o
 	$(LINK.c) $^ $(LOADLIBES) $(LDLIBS) -o '$@'
 
 mkdmk.o: CFLAGS += -I'$(inc_dir)'
-
-mkdmk.o: dmk.h crc.h misc.h mkdmk.c
 
 mkdmk: mkdmk.o dmk.o crc.o
 	$(LINK.c) $^ $(LOADLIBES) $(LDLIBS) -o '$@'
@@ -240,33 +157,6 @@ mkdmk: mkdmk.o dmk.o crc.o
 # Unit tests: sources live in tests/ but include the code under test
 # from src/, so they need -I to find those headers.
 $(check_objs): CFLAGS += -I'$(inc_dir)'
-
-test_crc.o: crc.h test.h test_crc.c
-
-test_secsize.o: secsize.h dmk.h misc.h test.h test_secsize.c
-
-test_dmk.o: dmk.h misc.h test.h test_dmk.c
-
-test_gwx.o: misc.h greaseweazle.h gw.h gwx.h test.h test_gwx.c
-
-test_gwmedia.o: misc.h msg_levels.h msg.h greaseweazle.h gw.h gwx.h \
-		gwhisto.h gwmedia.h test.h test_gwmedia.c
-
-test_gwhisto.o: misc.h msg_levels.h msg.h greaseweazle.h gw.h gwx.h \
-		gwhisto.h test.h test_gwhisto.c
-
-test_gwdecode.o: misc.h msg_levels.h msg.h greaseweazle.h gw.h gwx.h \
-		crc.h secsize.h dmk.h gwhisto.h gwmedia.h gwdecode.h \
-		test.h test_gwdecode.c
-
-test_gwreplay.o: misc.h msg_levels.h msg.h greaseweazle.h gw.h gwx.h \
-		gwreplay.h test.h test_gwreplay.c
-
-test_dmkmerge.o: misc.h msg_levels.h msg.h dmk.h dmkmerge.h test.h \
-		test_dmkmerge.c
-
-test_parsetracks.o: misc.h msg_levels.h msg.h greaseweazle.h gw.h \
-		parsetracks.h test.h test_parsetracks.c
 
 test_crc: test_crc.o crc.o
 
@@ -310,6 +200,22 @@ $(TARBALLGZ): $(tar_files)
 
 clean clobber distclean:
 	$(call scrub_files_call,$($@_files))
+
+# Make each object depend on its .d file too, and give the .d files an
+# empty rule, so that a missing .d counts as out of date and forces its
+# object to be recompiled, which writes the .d again.  The first rule
+# cancels the built-in %.o: %.c so that this one is used instead.  The
+# compiler can finish writing the .d just after the .o, which would
+# make the object look out of date on the next run, so the object is
+# touched once both are written.
+%.o: %.c
+%.o: %.c %.d
+	$(COMPILE.c) $(OUTPUT_OPTION) $<
+	@touch '$@'
+
+$(dep_files):
+
+include $(wildcard $(dep_files))
 
 
 .PHONY: FORCE bins mans sim tests check all release
