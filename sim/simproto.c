@@ -333,6 +333,10 @@ do_read_flux(struct sim_proto *sp)
 
 	if (pr == 0) {
 		sim_pulses_total(&pul);
+
+		if (drv->index_skew)
+			sim_pulses_rotate(&pul, pul.total_ticks *
+						drv->index_skew / 100);
 	} else {
 		free(pul.p);
 		pul = (struct sim_pulses){ NULL, 0, 0 };

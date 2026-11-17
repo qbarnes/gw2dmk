@@ -57,7 +57,8 @@ usage(FILE *fp, const char *prog)
 		"  -s, --socket PATH     control socket, "
 		"\"none\" disables [./gwsim.sock]\n"
 		"  -D, --drive N:TYPE[,tracks=T][,rpm=R][,sides=S]"
-		"[,fdadap][,wp]\n"
+		"[,skew=P]\n"
+		"                        [,fdadap][,wp]\n"
 		"                        attach a drive at unit N "
 		"[0:525dd]\n"
 		"  -i, --insert N:FILE   insert diskette image at "
@@ -146,6 +147,16 @@ parse_drive_spec(struct sim_gw *gw, char *spec)
 			}
 
 			drv->sides = s;
+		} else if (!strncmp(opt, "skew=", 5)) {
+			int	k = atoi(opt + 5);
+
+			if (k < 0 || k > 99) {
+				fprintf(stderr, "gwsim: bad skew "
+					"'%s'\n", opt);
+				goto err;
+			}
+
+			drv->index_skew = k;
 		} else if (!strcmp(opt, "fdadap")) {
 			drv->fdadap = true;
 		} else if (!strcmp(opt, "wp")) {

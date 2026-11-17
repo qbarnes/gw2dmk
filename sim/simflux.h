@@ -22,6 +22,13 @@ struct sim_pulses {
 extern void sim_pulses_total(struct sim_pulses *sp);
 
 /*
+ * Rotate the pulse train so that it starts with the first transition
+ * at or after "ticks" into the revolution.  The intervals keep their
+ * order around the track, so only where the index falls changes.
+ */
+extern void sim_pulses_rotate(struct sim_pulses *sp, uint64_t ticks);
+
+/*
  * Random flux for an unformatted surface (or no data on this head).
  * Fills one nominal revolution at "rpm".  Returns 0, or -1 on error.
  */

@@ -40,6 +40,7 @@ struct sim_drive {
 	int		sides;
 	bool		fdadap;		/* attached via FDADAP */
 	bool		wp_force;	/* user-forced write protect */
+	int		index_skew;	/* % of a turn from image to index */
 
 	int		cyl;		/* physical head position */
 	bool		motor_on;

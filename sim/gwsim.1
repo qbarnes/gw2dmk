@@ -70,7 +70,13 @@ pin adapter.
 .IP
 Options: \fBtracks=\fIT\fR, \fBrpm=\fI300|360\fR (where the type
 supports both), \fBsides=\fI1|2\fR, \fBfdadap\fP (implied for 8"
-types), and \fBwp\fP (force write protect).
+types), \fBwp\fP (force write protect), and \fBskew=\fIP\fR.
+
+\fBskew=\fIP\fR, 0 to 99, puts the index pulse \fIP\fP percent of a
+revolution into each track of the image when reading, as on a
+diskette that was written without regard to the index hole.  A
+sector then lies across the index, or the first one starts late.
+Writes are not skewed.
 .TP
 .B \-i, \-\-insert \fIN\fP:\fIfile\fP
 Insert diskette image \fIfile\fP into unit \fIN\fP at startup.

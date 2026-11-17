@@ -19,6 +19,37 @@ sim_pulses_total(struct sim_pulses *sp)
 }
 
 
+static void
+pulses_reverse(uint32_t *p, size_t cnt)
+{
+	for (size_t i = 0, j = cnt; i + 1 < j--; ++i) {
+		uint32_t	t = p[i];
+
+		p[i] = p[j];
+		p[j] = t;
+	}
+}
+
+
+void
+sim_pulses_rotate(struct sim_pulses *sp, uint64_t ticks)
+{
+	uint64_t	cum = 0;
+	size_t		k   = 0;
+
+	while (k < sp->cnt && cum < ticks)
+		cum += sp->p[k++];
+
+	if (k == 0 || k == sp->cnt)
+		return;
+
+	/* Rotate left by k with three reversals. */
+	pulses_reverse(sp->p, k);
+	pulses_reverse(sp->p + k, sp->cnt - k);
+	pulses_reverse(sp->p, sp->cnt);
+}
+
+
 int
 sim_noise_pulses(uint32_t freq, int rpm, struct sim_pulses *sp)
 {
