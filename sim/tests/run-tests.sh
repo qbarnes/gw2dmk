@@ -333,7 +333,50 @@ awk '/^-> 0x02 0x03 0x2b$/ { seek43 = NR }
      END { exit !(seek43 && low > seek43 && seek44 > low) }' \
 	"$tmp/d11.gwlog" || fail "-h 2 did not switch pin 2 at track 44"
 
-echo "=== test 12: option handling"
+echo "=== test 12: logfile and verbosity options"
+"$bld/mkdmk" -t 1 -s 1 "$tmp/one.dmk"
+"$bld/mkdmk" -t 40 -s 2 -n 1 "$tmp/d12tgt.dmk"
+rm -rf "$tmp/d12" && mkdir -p "$tmp/d12"
+start_gwsim -D 0:525dd -i "0:$tmp/d12tgt.dmk"
+# -u with a one-digit -v logs what the screen shows.
+run_timeout 120 "$bld/gw2dmk" -G "$tmp/pty" -t 1 -s 1 -v 3 \
+	-u "$tmp/d12/g2d.log" "$tmp/d12/out.dmk" > "$tmp/d12/g2d.out" 2>&1 || \
+	{ cat "$tmp/d12/g2d.out"; fail "gw2dmk -u -v 3"; }
+cmp -s "$tmp/d12/g2d.log" "$tmp/d12/g2d.out" || \
+	fail "gw2dmk -u with one-digit -v did not log the screen output"
+# gwhist writes no log unless asked: not with a one-digit -v, to the
+# -u file when given, and to gw.log for a two-digit -v without -u.
+( cd "$tmp/d12" && run_timeout 60 "$bld/gwhist" -G "$tmp/pty" -v 1 ) \
+	> /dev/null 2>&1 || fail "gwhist -v 1"
+[ ! -e "$tmp/d12/gw.log" ] || fail "gwhist -v 1 created gw.log"
+( cd "$tmp/d12" && run_timeout 60 "$bld/gwhist" -G "$tmp/pty" -v 1 \
+	-u gwh.log ) > "$tmp/d12/gwh.out" 2>&1 || fail "gwhist -u"
+cmp -s "$tmp/d12/gwh.log" "$tmp/d12/gwh.out" || \
+	fail "gwhist -u with one-digit -v did not log the screen output"
+( cd "$tmp/d12" && run_timeout 60 "$bld/gwhist" -G "$tmp/pty" -v 11 ) \
+	> /dev/null 2>&1 || fail "gwhist -v 11"
+[ -s "$tmp/d12/gw.log" ] || fail "gwhist -v 11 created no gw.log"
+# dmk2gw: file level 3 adds the samples to level 2, and screen levels
+# above 3 show no less than 3 does.
+d2g_log() {
+	# d2g_log NAME VERBOSITY: write one.dmk, keeping stdout and the log.
+	run_timeout 120 "$bld/dmk2gw" -G "$tmp/pty" -d a -k 2 -v "$2" \
+		-u "$tmp/d12/$1.log" "$tmp/one.dmk" > "$tmp/d12/$1.out" 2>&1 || \
+		{ cat "$tmp/d12/$1.out"; fail "dmk2gw -v $2"; }
+}
+d2g_log v20 20
+d2g_log v30 30
+d2g_log v3 3
+d2g_log v4 4
+[ "$(wc -c < "$tmp/d12/v30.log")" -gt "$(wc -c < "$tmp/d12/v20.log")" ] || \
+	fail "dmk2gw -v 30 logged no more than -v 20"
+[ "$(wc -c < "$tmp/d12/v4.out")" -ge "$(wc -c < "$tmp/d12/v3.out")" ] || \
+	fail "dmk2gw -v 4 printed less than -v 3"
+cmp -s "$tmp/d12/v3.log" "$tmp/d12/v3.out" || \
+	fail "dmk2gw -u with one-digit -v did not log the screen output"
+stop_gwsim
+
+echo "=== test 13: option handling"
 # These need no Greaseweazle: each ends in the usage message, which
 # shows the settings in effect, or in an error.
 opt_usage() {

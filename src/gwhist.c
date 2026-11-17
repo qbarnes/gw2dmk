@@ -79,7 +79,7 @@ static struct cmd_settings {
 	.reset_on_init = true,
 	.scrn_verbosity = MSG_NORMAL,
 	.file_verbosity = MSG_QUIET,
-	.logfile = "gw.log",
+	.logfile = NULL,
 	.devlogfile = NULL
 };
 
@@ -199,13 +199,11 @@ parse_args(int argc, char **argv, struct cmd_settings *cmd_set,
 			} else {
 				optav = strtol_strict(optarg, 10, vstr);
 
-				if (optav >= 10) {
-					cmd_set->scrn_verbosity = optav % 10;
-					cmd_set->file_verbosity = optav / 10;
-				} else {
-					cmd_set->scrn_verbosity = optav;
-					cmd_set->file_verbosity = optav;
-				}
+				if (optav < 0 || optav > 99)
+					goto err_usage;
+
+				cmd_set->scrn_verbosity = optav % 10;
+				cmd_set->file_verbosity = optav / 10;
 			}
 
 			break;
@@ -261,10 +259,19 @@ parse_args(int argc, char **argv, struct cmd_settings *cmd_set,
 	if (optind != argc)
 		goto err_usage;
 
+	/* A logfile given without a file level logs what the screen
+	 * shows; a file level given without a logfile uses a default
+	 * name. */
+	if (cmd_set->logfile && cmd_set->file_verbosity == MSG_QUIET)
+		cmd_set->file_verbosity = cmd_set->scrn_verbosity;
+
+	if (!cmd_set->logfile && cmd_set->file_verbosity > MSG_QUIET)
+		cmd_set->logfile = "gw.log";
+
 	msg_scrn_set_level(cmd_set->scrn_verbosity);
 	msg_file_set_level(cmd_set->file_verbosity);
 
-	if ((cmd_set->file_verbosity > MSG_QUIET) && cmd_set->logfile) {
+	if (cmd_set->file_verbosity > MSG_QUIET) {
 		if (!msg_fopen(cmd_set->logfile)) {
 			msg_error("Failed to open log file '%s': %s\n",
 				  cmd_set->logfile, strerror(errno));

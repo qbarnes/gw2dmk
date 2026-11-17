@@ -432,11 +432,18 @@ parse_args(int argc,
 
 	cmd_set->dmkfile = argv[optind];
 
-	/* "Promote" verbosity of 3 to MSG_SAMPLES level. */
-	if (cmd_set->scrn_verbosity % 10 == MSG_D2GSAMPLES)
-		cmd_set->scrn_verbosity += MSG_SAMPLES - MSG_D2GSAMPLES;
-	if (cmd_set->scrn_verbosity / 10 == MSG_D2GSAMPLES)
-		cmd_set->file_verbosity += (MSG_SAMPLES - MSG_D2GSAMPLES) * 10;
+	/* A logfile given without a file level logs what the screen
+	 * shows. */
+	if (cmd_set->logfile && cmd_set->file_verbosity == MSG_QUIET)
+		cmd_set->file_verbosity = cmd_set->scrn_verbosity;
+
+	/* "Promote" verbosity of 3 and up to MSG_SAMPLES level. */
+	if (cmd_set->scrn_verbosity >= MSG_D2GSAMPLES &&
+	    cmd_set->scrn_verbosity < MSG_SAMPLES)
+		cmd_set->scrn_verbosity = MSG_SAMPLES;
+	if (cmd_set->file_verbosity >= MSG_D2GSAMPLES &&
+	    cmd_set->file_verbosity < MSG_SAMPLES)
+		cmd_set->file_verbosity = MSG_SAMPLES;
 
 	msg_scrn_set_level(cmd_set->scrn_verbosity);
 	msg_file_set_level(cmd_set->file_verbosity);

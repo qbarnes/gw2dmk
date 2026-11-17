@@ -731,6 +731,11 @@ parse_args(int argc,
 
 	cmd_set->dmkfile = argv[optind];
 
+	/* A logfile given without a file level logs what the screen
+	 * shows. */
+	if (cmd_set->logfile && cmd_set->file_verbosity == MSG_QUIET)
+		cmd_set->file_verbosity = cmd_set->scrn_verbosity;
+
 	msg_scrn_set_level(cmd_set->scrn_verbosity);
 	msg_file_set_level(cmd_set->file_verbosity);
 
