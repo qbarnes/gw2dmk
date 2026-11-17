@@ -631,7 +631,12 @@ write_track(struct cmd_settings *cmd_set,
 		.pulse_data   = &tes
 	};
 
-	dmk2pulses(dmkt, eti, ebs, &des);
+	if (dmk2pulses(dmkt, eti, ebs, &des) != 0) {
+		msg_error("Track %d, side %d is too long to encode.\n",
+			  eti->track, eti->side);
+		free(tes.tbuf);
+		return -1;
+	}
 
         /*
          * To finish the stream, emit a dummy final flux value and a
@@ -708,11 +713,19 @@ write_track(struct cmd_settings *cmd_set,
 }
 
 
-static void
+/*
+ * Write the DMK to the diskette.
+ *
+ * Returns 0 if every track was written, -1 if a track failed, or 1 if
+ * the user interrupted the write.
+ */
+
+static int
 dmk2gw(struct cmd_settings *cmd_set,
        uint32_t sample_freq,
        struct dmk_file *dmkf)
 {
+	int	ret      = 0;
 	int	tracks   = dmkf->header.ntracks;
 	int	sides    = 2 - !!(dmkf->header.options & DMK_SSIDE_OPT);
 
@@ -842,11 +855,18 @@ dmk2gw(struct cmd_settings *cmd_set,
 				       eti.track_len - DMK_TKHDR_SIZE);
 			}
 
-			if (write_track(cmd_set, trkp, &eti, &ebs) != 0)
+			if (write_track(cmd_set, trkp, &eti, &ebs) != 0) {
+				ret = -1;
 				goto leave;
+			}
 
-			if (exit_requested)
+			if (exit_requested) {
+				/* Not an interruption if that was the
+				 * last track. */
+				if (t != tracks - 1 || s != sides - 1)
+					ret = 1;
 				goto leave;
+			}
 		}
 	}
 
@@ -856,6 +876,8 @@ leave:
 
 	msg(MSG_NORMAL, "\n");
 	msg_scrn_flush();
+
+	return ret;
 }
 
 
@@ -1070,9 +1092,13 @@ main(int argc, char **argv)
 	if (cmd_settings.fdd.steps == -1)
 		cmd_settings.fdd.steps = 1;
 
-	dmk2gw(&cmd_settings, gw_info.sample_freq, dmkf);
+	int wret = dmk2gw(&cmd_settings, gw_info.sample_freq, dmkf);
 
-	msg(MSG_NORMAL, "Done!\n");
+	if (wret == 0)
+		msg(MSG_NORMAL, "Done!\n");
+	else
+		msg_error("%s; the diskette is only partly written.\n",
+			  wret > 0 ? "Interrupted" : "Write failed");
 
 	free(dmkf);
 
@@ -1103,5 +1129,5 @@ main(int argc, char **argv)
 
 	free((char *)cmd_settings.logfile);
 
-	return EXIT_SUCCESS;
+	return wret == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

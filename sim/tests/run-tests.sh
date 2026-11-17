@@ -293,7 +293,21 @@ if run_timeout 60 "$bld/dmk2gw" -a 0 -d a "$tmp/golden.dmk" \
 	fail "rateadj -a 0 not rejected"
 fi
 
-echo "=== test 10: option handling"
+echo "=== test 10: dmk2gw reports a failed write"
+# Double-stepping a 45-track image asks for cylinder 88, which the
+# Greaseweazle refuses.  That must not end in "Done!" and success.
+"$bld/mkdmk" -t 45 -s 1 "$tmp/long.dmk"
+"$bld/mkdmk" -t 40 -s 2 -n 1 "$tmp/d10tgt.dmk"
+start_gwsim -D 0:525dd -i "0:$tmp/d10tgt.dmk"
+if run_timeout 120 "$bld/dmk2gw" -G "$tmp/pty" -d a -k 2 -m 2 \
+	"$tmp/long.dmk" > "$tmp/d10.log" 2>&1; then
+	cat "$tmp/d10.log"; fail "failed write exited 0"
+fi
+grep -q "Failed to seek" "$tmp/d10.log" || fail "no seek failure reported"
+grep -q "Done!" "$tmp/d10.log" && fail "failed write said Done!"
+stop_gwsim
+
+echo "=== test 11: option handling"
 # These need no Greaseweazle: each ends in the usage message, which
 # shows the settings in effect, or in an error.
 opt_usage() {
