@@ -144,6 +144,7 @@ sbuf_index(struct sbuf *sb, uint64_t ticks_to_index)
 int
 sim_flux_stream(const struct sim_pulses *sp, uint64_t phase,
 		unsigned max_index, uint64_t max_ticks,
+		uint64_t linger_ticks,
 		uint8_t **out, size_t *out_cnt, uint64_t *dur_ticks)
 {
 	const uint64_t	rev = sp->total_ticks;
@@ -178,6 +179,12 @@ sim_flux_stream(const struct sim_pulses *sp, uint64_t phase,
 	uint64_t	next_index = rev;
 	unsigned	idx	   = 0;
 
+	/* Absolute angle at which the read ends.  The tick limit sets
+	 * it from the start; reaching the index limit can only bring
+	 * it nearer. */
+	uint64_t	deadline   = max_ticks ? phase + max_ticks :
+						 UINT64_MAX;
+
 	for (;;) {
 		if (j == sp->cnt) {
 			base += rev;
@@ -187,16 +194,23 @@ sim_flux_stream(const struct sim_pulses *sp, uint64_t phase,
 
 		uint64_t	t_abs = base + cum + sp->p[j];
 
-		if (max_index && next_index <= t_abs) {
+		if (next_index <= t_abs) {
+			if (next_index > deadline)
+				break;
+
 			if (sbuf_index(&sb, next_index - last) == -1)
 				goto err;
 
-			if (++idx >= max_index)
-				break;
+			if (max_index && ++idx == max_index &&
+			    next_index + linger_ticks < deadline)
+				deadline = next_index + linger_ticks;
 
 			next_index += rev;
 			continue;
 		}
+
+		if (t_abs > deadline)
+			break;
 
 		if (sbuf_pulse(&sb, t_abs - last) == -1)
 			goto err;
@@ -204,9 +218,6 @@ sim_flux_stream(const struct sim_pulses *sp, uint64_t phase,
 		last = t_abs;
 		cum += sp->p[j];
 		++j;
-
-		if (max_index == 0 && last - phase >= max_ticks)
-			break;
 	}
 
 	if (sbuf_room(&sb, 1) == -1)
@@ -216,7 +227,7 @@ sim_flux_stream(const struct sim_pulses *sp, uint64_t phase,
 
 	*out	   = sb.b;
 	*out_cnt   = sb.cnt;
-	*dur_ticks = last - phase;
+	*dur_ticks = deadline - phase;
 
 	return 0;
 

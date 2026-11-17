@@ -32,15 +32,18 @@ extern int sim_noise_pulses(uint32_t freq, int rpm,
  * Build a Greaseweazle read stream from the pulse train.
  *
  * "phase" is how far (in ticks) the media has rotated past the
- * index at stream start.  The stream ends after "max_index" index
- * pulses, or after "max_ticks" ticks if max_index is 0, and is
- * always terminated with a 0x00 byte.
+ * index at stream start.  As in the firmware, the stream ends
+ * "linger_ticks" after the "max_index"th index pulse or after
+ * "max_ticks" ticks, whichever comes first; a limit of 0 does not
+ * apply.  Index pulses are reported either way.  The stream is always
+ * terminated with a 0x00 byte.
  *
  * Returns 0 with a malloc'd stream in *out (caller frees) and the
  * stream's duration in ticks in *dur_ticks, or -1 on error.
  */
 extern int sim_flux_stream(const struct sim_pulses *sp, uint64_t phase,
 			   unsigned max_index, uint64_t max_ticks,
+			   uint64_t linger_ticks,
 			   uint8_t **out, size_t *out_cnt,
 			   uint64_t *dur_ticks);
 

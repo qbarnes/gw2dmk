@@ -236,8 +236,9 @@ Command semantics implemented (everything else: ACK_BAD_COMMAND):
   SET_PIN        Pin 2 (density select) stored; others ACK_BAD_PIN.
   RESET          sim_gw_reset().
   READ_FLUX      Section 6.  Argument parse: bytes 2-5 LE32 tick
-                 limit, bytes 6-7 LE16 max index count.  Note the
-                 tools send revs+1 as max_index and 0 ticks.
+                 limit, bytes 6-7 LE16 max index count, and
+                 optionally bytes 8-11 LE32 linger ticks.  Note the
+                 tools send revs+1 as max_index.
   WRITE_FLUX     Write-protected target: ACK_WRPROT immediately
                  (the host then never sends the stream).  Otherwise
                  ACK_OKAY and switch to PROTO_WRSTREAM.
@@ -288,8 +289,10 @@ READ_FLUX (do_read_flux + sim_flux_stream):
   3. Walk transitions in unrolled time starting at the phase.
      Emit FLUXOP_INDEX (with the N28 ticks-to-index relative to the
      sample cursor) whenever a revolution boundary falls before the
-     next transition; stop after max_index indexes, or after the
-     tick limit when max_index is 0; terminate with 0x00.
+     next transition.  As in the firmware, stop a linger time after
+     the max_index'th index (500us unless the command's optional
+     max_index_linger field says otherwise) or at the tick limit,
+     whichever comes first; terminate with 0x00.
   4. Encoding of an inter-transition interval mirrors the firmware:
      1 byte for < 250 ticks, 2 bytes up to 1524, otherwise
      FLUXOP_SPACE plus a short final pulse.  FLUXOP_ASTABLE is a

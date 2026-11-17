@@ -288,11 +288,18 @@ do_read_flux(struct sim_proto *sp)
 	uint32_t	freq	   = gw->model->sample_freq;
 	uint32_t	max_ticks  = 0;
 	unsigned	max_index  = 0;
+	/* Optional field; the firmware's default is 500us. */
+	uint32_t	linger	   = (uint64_t)freq * 500 / 1000000;
 
-	if (sp->cbuf[1] >= 6)
-		max_ticks = get_le32(&sp->cbuf[2]);
-	if (sp->cbuf[1] >= 8)
-		max_index = get_le16(&sp->cbuf[6]);
+	/* The mandatory fields, with or without the optional one. */
+	if (sp->cbuf[1] != 8 && sp->cbuf[1] != 12)
+		return reply(sp, ACK_BAD_COMMAND, NULL, 0);
+
+	max_ticks = get_le32(&sp->cbuf[2]);
+	max_index = get_le16(&sp->cbuf[6]);
+
+	if (sp->cbuf[1] == 12)
+		linger = get_le32(&sp->cbuf[8]);
 
 	if (gw->sel_unit < 0)
 		return reply(sp, ACK_NO_UNIT, NULL, 0);
@@ -300,12 +307,14 @@ do_read_flux(struct sim_proto *sp)
 	struct sim_drive	*drv = sim_gw_sel_drive(gw);
 
 	if (!drv || !sim_drive_spinning(drv) || !drv->media) {
-		/* No index pulses arrive; the read times out. */
+		/* No index pulses arrive.  A read that is waiting for
+		 * them times out; one limited only by time just ends
+		 * with nothing read. */
 		if (reply(sp, ACK_OKAY, NULL, 0) == -1)
 			return -1;
 
 		sim_sleep_ms(NO_INDEX_MS);
-		gw->flux_status = ACK_NO_INDEX;
+		gw->flux_status = max_index ? ACK_NO_INDEX : ACK_OKAY;
 
 		return sim_pty_write_all(sp->pty, (uint8_t[]){ 0 }, 1);
 	}
@@ -338,7 +347,7 @@ do_read_flux(struct sim_proto *sp)
 	uint64_t	phase = drive_phase(drv, pul.total_ticks, freq);
 
 	int	sr = sim_flux_stream(&pul, phase, max_index, max_ticks,
-				     &stream, &stream_cnt, &dur);
+				     linger, &stream, &stream_cnt, &dur);
 
 	free(pul.p);
 
