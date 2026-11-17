@@ -63,7 +63,7 @@ extern "C" {
 
 /* Bit assignments in options */
 #define DMK_SSIDE_OPT	0x10
-#define DMK_RX02_OPT	0x20    /* DMK extension, set if -e3 */
+#define DMK_RX02_OPT	0x20    /* DMK extension, set if RX02 sectors */
 #define DMK_SDEN_OPT	0x40
 #define DMK_IGNDEN_OPT	0x80	/* Obsolete flag, unused */
 

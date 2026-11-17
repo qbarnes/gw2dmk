@@ -102,6 +102,12 @@ run_timeout 120 "$bld/gw2dmk" -G "$tmp/pty" -t 40 --force "$tmp/out.dmk" \
 	{ cat "$tmp/gw2dmk.log"; fail "gw2dmk"; }
 "$bld/mkdmk" -c "$tmp/golden.dmk" "$tmp/out.dmk" || \
 	fail "read-path sector compare"
+# The -q quirks are recorded in byte 5 of the DMK header.
+run_timeout 120 "$bld/gw2dmk" -G "$tmp/pty" -t 1 -s 1 -q 0x40 --force \
+	"$tmp/outq.dmk" > "$tmp/gw2dmkq.log" 2>&1 || \
+	{ cat "$tmp/gw2dmkq.log"; fail "gw2dmk -q"; }
+quirks=$(od -An -tu1 -j5 -N1 "$tmp/outq.dmk" | tr -d ' ')
+[ "$quirks" = 64 ] || fail "-q 0x40 not in the DMK header (got $quirks)"
 stop_gwsim
 
 echo "=== test 2: dmk2gw write path round trip"

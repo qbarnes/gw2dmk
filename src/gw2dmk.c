@@ -1311,6 +1311,9 @@ restart:
 	if (cmd_set->usr_encoding == RX02)
 		dmkf->header.options |= DMK_RX02_OPT;
 
+	/* dmk2gw needs the quirks to size sectors and extra bytes. */
+	dmkf->header.quirks = cmd_set->quirk;
+
 	/*
 	 * Loop over tracks.
 	 */
@@ -1354,6 +1357,10 @@ restart:
 
 leave:
 	reading_floppy = false;
+
+	/* RX02 sectors found without being asked for with -e3. */
+	if (dds.enc_count_total[RX02] > 0)
+		dmkf->header.options |= DMK_RX02_OPT;
 
 	msg(MSG_SUMMARY, "\nTotals:\n");
 
