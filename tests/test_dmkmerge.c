@@ -190,6 +190,42 @@ test_no_replacement(void)
 }
 
 
+/* A replacement for the first sector brings the previous read's
+ * preamble with it.  If that replacement is then rejected, the
+ * preamble must go too, or the current read's is added after it. */
+
+static void
+test_rejected_first_sector(void)
+{
+	static struct dmk_track		working, merged;
+	struct dmk_track_stats		wstats, mstats;
+
+	/* Previous read: both good, but the IDAM table lists them out
+	 * of rotational order, so the first has no usable length. */
+	build_track(&merged, &mstats, 0, 0, 0xbb);
+	merged.idam_offset[0] = SEC2_OFF | DMK_DDEN_FLAG;
+	merged.idam_offset[1] = SEC1_OFF | DMK_DDEN_FLAG;
+	merged.track[SEC1_OFF + 3] = 2;
+	merged.track[SEC2_OFF + 3] = 1;
+	/* Errors not tied to a sector, so it isn't simply kept. */
+	mstats.errcount = 2;
+
+	/* Current read: both bad. */
+	build_track(&working, &wstats, 1, 1, 0xaa);
+
+	merge_sectors(&merged, &mstats, &working, &wstats);
+
+	/* Sector 2 was repaired; sector 1 is the current read's, sitting
+	 * right after a single preamble. */
+	CHECK_EQ(mstats.errcount, 1);
+	CHECK_EQ(mstats.reused_sectors, 1);
+	CHECK_EQ(merged.idam_offset[0] & DMK_IDAMP_BITS, SEC1_OFF);
+	CHECK_EQ(merged.idam_offset[1] & DMK_IDAMP_BITS, SEC2_OFF);
+	CHECK_EQ(merged.track[SEC1_OFF + 5], 0xaa);
+	CHECK_EQ(merged.track[SEC2_OFF + 5], 0xbb);
+}
+
+
 int
 main(void)
 {
@@ -197,6 +233,7 @@ main(void)
 	test_repair();
 	test_keep_previous();
 	test_no_replacement();
+	test_rejected_first_sector();
 
 	return test_exit("test_dmkmerge");
 }

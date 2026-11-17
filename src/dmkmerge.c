@@ -179,20 +179,26 @@ merge_sectors(struct dmk_track *trk_merged,
 				 * if the first sector is replacing the first
 				 * sector.  If not, then we skip because best
 				 * not create bogus data. */
+				uint8_t *sec_data_p = tmp_data_p;
+
 				if (cur == 0) {
 					if (prev != 0)
 						continue;
 
 					if (!copy_preamble
-					    (&tmp_data_p, dmk_merged_track))
+					    (&sec_data_p, dmk_merged_track))
 						continue;
 				}
 
-				// Don't overflow the merged track.
+				/* Don't overflow the merged track.  If the
+				 * sector is rejected here, its preamble has
+				 * to be dropped along with it. */
 				if (seclen <= 0
-				    || tmp_data_p + seclen >
+				    || sec_data_p + seclen >
 				    dmk_tmp_track + DMKRD_TRACKLEN_MAX)
 					continue;
+
+				tmp_data_p = sec_data_p;
 
 				msg(MSG_ERRORS, "[reuse %02x] ", secnum);
 
