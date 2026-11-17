@@ -6,6 +6,7 @@
 #include <unistd.h>
 #include <getopt.h>
 #include <ctype.h>
+#include <signal.h>
 
 #include "gw.h"
 #include "gwx.h"
@@ -16,6 +17,10 @@
 #include "cmdutil.h"
 #include "gwdetect.h"
 #include "cfgfile.h"
+
+#if defined(WIN64) || defined(WIN32)
+#include <windows.h>
+#endif
 
 
 static const struct option cmd_long_args[] = {
@@ -82,6 +87,8 @@ static struct cmd_settings {
 	.logfile = NULL,
 	.devlogfile = NULL
 };
+
+static volatile gw_devt	cleanup_gwfd = GW_DEVT_INVALID;
 
 
 static void
@@ -304,6 +311,46 @@ err_usage:
 }
 
 
+/*
+ * Reset the GW at exit so the drive isn't left selected and spinning.
+ * Called via atexit() in main context; signal handlers use the
+ * async-signal-safe gw_reset_async() instead.
+ */
+
+static void
+cleanup(void)
+{
+	if (cleanup_gwfd != GW_DEVT_INVALID)
+		gw_reset(cleanup_gwfd);
+}
+
+
+#if defined(WIN64) || defined(WIN32)
+
+static BOOL WINAPI
+handler(DWORD fdwCtrlType)
+{
+	if (cleanup_gwfd != GW_DEVT_INVALID)
+		gw_reset_async(cleanup_gwfd);
+	return FALSE;
+}
+
+#else
+
+static void
+handler(int sig)
+{
+	struct sigaction sa_dfl = { .sa_handler = SIG_DFL };
+	sigaction(sig, &sa_dfl, NULL);
+
+	if (cleanup_gwfd != GW_DEVT_INVALID)
+		gw_reset_async(cleanup_gwfd);
+	raise(sig);
+}
+
+#endif
+
+
 int
 main(int argc, char **argv)
 {
@@ -334,6 +381,22 @@ main(int argc, char **argv)
 
 	parse_args(argc, argv, &cmd_settings, NULL);
 
+	if (atexit(cleanup))
+		msg_fatal("Can't establish atexit() call.\n");
+
+#if defined(WIN64) || defined(WIN32)
+	if (!SetConsoleCtrlHandler(handler, TRUE))
+		msg_fatal("SetConsoleCtrlHandler() failed.\n");
+#else
+	int sigs[] = { SIGHUP, SIGINT, SIGQUIT, SIGPIPE, SIGTERM };
+	struct sigaction sa = { .sa_handler = handler };
+
+	for (int s = 0; s < COUNT_OF(sigs); ++s) {
+		if (sigaction(sigs[s], &sa, 0) == -1)
+			msg_fatal("sigaction failed for signal %d.\n", sigs[s]);
+	}
+#endif
+
 	const char *sdev = NULL;
 
 	gw_devt gwfd = gw_find_open_gw(cmd_settings.fdd.device,
@@ -345,25 +408,20 @@ main(int argc, char **argv)
 
 	cmd_settings.fdd.gwfd = gwfd;
 
-	gw_init(gwfd);
+	/* Also applies the -T step and settle delays. */
+	struct gw_info	gw_info;
 
-	if (cmd_settings.reset_on_init)
-		gw_reset(gwfd);
+	gwfd = gw_init_gw(&cmd_settings.fdd, &gw_info,
+			  cmd_settings.reset_on_init);
 
-	gw_set_bus_type(gwfd, cmd_settings.fdd.bus);
+	if (gwfd == GW_DEVT_INVALID)
+		msg_fatal("Failed to find or initialize Greaseweazle.\n");
+
+	cleanup_gwfd = gwfd;
 
 	if (cmd_settings.fdd.drive == -1 &&
 	    gw_detect_drive(&cmd_settings.fdd, false))
 		return EXIT_FAILURE;
-
-	struct gw_info	gw_info;
-
-	int cmd_ret = gw_get_info(gwfd, &gw_info);
-
-	if (cmd_ret != ACK_OKAY) {
-		// error handling
-		return EXIT_FAILURE;
-	}
 
 	if (gw_setdrive(gwfd, cmd_settings.fdd.drive,
 			cmd_settings.fdd.densel == DS_HD ?
@@ -399,6 +457,8 @@ main(int argc, char **argv)
 		msg_error("Failed to stop and deselect drive.\n");
 
 	gw_close(gwfd);
+
+	cleanup_gwfd = GW_DEVT_INVALID;
 
 	// error checking
 	msg_fclose();

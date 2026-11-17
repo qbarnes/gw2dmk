@@ -119,6 +119,11 @@ start_gwsim -D 0:525dd -i "0:$tmp/golden.dmk"
 run_timeout 60 "$bld/gwhist" -G "$tmp/pty" > "$tmp/gwhist.log" 2>&1 || \
 	{ cat "$tmp/gwhist.log"; fail "gwhist"; }
 grep -i "rpm" "$tmp/gwhist.log" || fail "gwhist reported no RPM"
+# -T must reach the Greaseweazle as a Set Params command (0x04).
+run_timeout 60 "$bld/gwhist" -G "$tmp/pty" -T 20,30 \
+	-U "$tmp/gwhistT.gwlog" > "$tmp/gwhistT.log" 2>&1 || \
+	{ cat "$tmp/gwhistT.log"; fail "gwhist -T"; }
+grep -q '^-> 0x04 ' "$tmp/gwhistT.gwlog" || fail "gwhist -T set no delays"
 stop_gwsim
 
 echo "=== test 4: control socket insert/eject/wp"
