@@ -562,7 +562,7 @@ floppy disk controllers as used in PCs, the sector size is given by
 128 << (code & 7).  Thus if you have a disk written by a PC with
 sectors larger than 1024 bytes, setting \fIvalue\fP to 7 will allow
 \fBgw2dmk\fP to correctly determine the sector sizes and avoid
-reporting false CRC errors.
+reporting false CRC errors.  The largest \fIvalue\fP is 7.
 .TP
 .B \-\-[no]reverse
 If \fB\-\-reverse\%\fP, \fBgw2dmk\fP reverses the sides of the disk;
@@ -682,8 +682,9 @@ some disks with a severely degraded side 0, track 0, it may chose
 wild values resulting in a much worse read.
 .TP
 .B \-l \fIbytes\fP
-DMK track length in bytes.  The maximum is 0x4000 hex or 16384
-decimal.  Note that \fBgw2dmk\fP uses this value as part of its
+DMK track length in bytes, counting the 128 bytes of IDAM pointers
+that start each track.  The maximum is 12896, the default length for
+3.5-inch high-density disks.  Note that \fBgw2dmk\fP uses this value as part of its
 heuristic to determine when it has read one complete track and is
 starting to see wraparound back to the start of the track.  If the
 DMK track buffer is more than 95% full and a sector with the same

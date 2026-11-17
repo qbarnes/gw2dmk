@@ -393,5 +393,18 @@ for a in 0 1 2 3; do
 	opt_usage -a "$a" | grep -q "^  -a alternate .*\[$a\]\$" || \
 		fail "-a $a not kept"
 done
+# Out-of-range values are refused rather than run with.  -g -20000 once
+# wrote 20,000 bytes into a 12,896-byte track buffer.
+for bad in "-g -20000" "-g 20000" "-i 20000" "-i -2" "-l 100" "-l 16000" \
+	   "-z 8" "-z -1"; do
+	# shellcheck disable=SC2086
+	opt_usage $bad > "$tmp/optbad.log"
+	grep -q "must be" "$tmp/optbad.log" || fail "$bad not rejected"
+done
+for good in "-g -200" "-g 200" "-i 96" "-i -1" "-l 6500" "-l 12896" "-z 7"; do
+	# shellcheck disable=SC2086
+	opt_usage $good > "$tmp/optgood.log"
+	grep -q "must be" "$tmp/optgood.log" && fail "$good rejected"
+done
 
 echo "=== all tests passed"

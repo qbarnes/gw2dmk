@@ -32,6 +32,9 @@
 
 #define	GUESS_TRACKS	GW_MAX_TRACKS
 
+/* The most data bytes a DMK track buffer can hold. */
+#define	DMK_DATA_MAX	(DMKRD_TRACKLEN_MAX - DMK_TKHDR_SIZE)
+
 
 const char version[] = VERSION;
 
@@ -475,11 +478,26 @@ parse_args(int argc,
 
 		case 'g':;
 			const int ign = strtol_strict(optarg, 10, "'g'");
+
+			if (ign <= -DMK_DATA_MAX || ign >= DMK_DATA_MAX) {
+				msg_error("Option-argument to '%c' must "
+					  "be between %d and %d.\n", opt,
+					  -DMK_DATA_MAX + 1, DMK_DATA_MAX - 1);
+				goto err_usage;
+			}
 			cmd_set->ignore = ign;
 			break;
 
 		case 'i':;
 			const int ipos = strtol_strict(optarg, 10, "'i'");
+
+			/* Halved because FM bytes are stored twice. */
+			if (ipos < -1 || ipos >= DMK_DATA_MAX / 2) {
+				msg_error("Option-argument to '%c' must "
+					  "be between -1 and %d.\n", opt,
+					  DMK_DATA_MAX / 2 - 1);
+				goto err_usage;
+			}
 			cmd_set->iam_pos = ipos;
 			break;
 
@@ -498,8 +516,17 @@ parse_args(int argc,
 		case 'l':;
 			const int dmktracklen =
 					strtol_strict(optarg, 10, "'l'");
-			if (dmktracklen < 0 || dmktracklen >= 0x4000)
+
+			/* 0 leaves the length to the kind of disk. */
+			if (dmktracklen != 0 &&
+			    (dmktracklen <= DMK_TKHDR_SIZE ||
+			     dmktracklen > DMKRD_TRACKLEN_MAX)) {
+				msg_error("Option-argument to '%c' must "
+					  "be between %d and %d.\n", opt,
+					  DMK_TKHDR_SIZE + 1,
+					  DMKRD_TRACKLEN_MAX);
 				goto err_usage;
+			}
 			cmd_set->usr_dmktracklen = dmktracklen;
 			break;
 
@@ -591,9 +618,11 @@ parse_args(int argc,
 		case 'z':;
 			const int maxsize = strtol_strict(optarg, 10, "'z'");
 
-			if (maxsize < 0 || maxsize > 255) {
+			/* Sizes are 128 << code; 7 is the most a code
+			 * is ever taken to mean. */
+			if (maxsize < 0 || maxsize > 7) {
 				msg_error("Option-argument to '%c' must "
-					  "be >= 0 and <= 255.\n", opt);
+					  "be >= 0 and <= 7.\n", opt);
 				goto err_usage;
 			}
 

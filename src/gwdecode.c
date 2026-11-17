@@ -292,6 +292,11 @@ dmk_iam(struct flux2dmk_sm *f2dsm, unsigned char byte, int encoding)
 				iam_pos *= 2;
 			}
 
+			/* Never position it beyond the track. */
+			if (iam_pos > dtsm->header->tracklen - DMK_TKHDR_SIZE)
+				iam_pos = dtsm->header->tracklen -
+						DMK_TKHDR_SIZE;
+
 			if (bytesread < iam_pos) {
 				/* Not enough bytes read yet.  Move read
 				 * bytes forward and add fill. */
@@ -1043,8 +1048,12 @@ gwflux_decode_index(uint32_t imark, struct flux2dmk_sm *f2dsm)
 			*track_hole_pp = f2dsm->dtsm.track_data_p;
 
 		if (dtsm->dmk_ignore < 0) {
-			int	i = dtsm->dmk_ignore;
-			while (i++) *dtsm->track_data_p++ = 0xff;
+			const uint8_t	*track_end = dtsm->trk_working.track +
+						     dtsm->header->tracklen;
+
+			for (int i = dtsm->dmk_ignore;
+			     i < 0 && dtsm->track_data_p < track_end; ++i)
+				*dtsm->track_data_p++ = 0xff;
 		}
 	} else {
 		fdec->total_ticks += fdec->index[1] - fdec->index[0];
