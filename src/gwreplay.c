@@ -450,7 +450,7 @@ static int
 push_empty_rev(void)
 {
 	uint32_t	rev_ticks = rp.log.sample_freq / 5;
-	uint8_t		sbuf[16];
+	uint8_t		sbuf[3 * 6 + 1];	/* three ops and the end mark */
 	int		i = 0;
 
 	sbuf[i++] = 255;
