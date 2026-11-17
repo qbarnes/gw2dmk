@@ -28,9 +28,14 @@ produced is identical either way.
 .B \-m, \-\-model \fImodel\fP
 Greaseweazle model to emulate:
 .B f7
-(default) or
-.BR v4.1 .
-The models differ only in the identity reported by CMD_GET_INFO.
+(default),
+.BR v4.1 ,
+or
+.BR f1-old .
+The first two differ only in the identity reported by CMD_GET_INFO.
+.B f1-old
+reports firmware 0.24 and, like it, rejects a Read Flux command that
+carries a linger time.
 .TP
 .B \-f, \-\-fast
 Skip all simulated delays.

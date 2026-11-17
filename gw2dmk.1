@@ -782,10 +782,12 @@ backward when read with the Greaseweazle, use the \fB\-g\%\fP or
 \fB\-i\%\fP option.
 
 If the last sector on a track wraps around through the index
-hole and extends too far past it, \fBgw2dmk\fP\[aq]s normal
-\fB\-\-hole\%\fP reading strategy may cut off the end of it,
-resulting in a CRC error.  Using the \fB\-\-nohole\%\fP option may
-take care of the problem.
+hole, \fBgw2dmk\fP keeps reading past the hole to finish it, for
+up to 25 milliseconds.  That sector makes the track longer than one
+revolution, so it may also need a larger DMK track length (\fB\-l\%\fP
+option) to fit.  A sector that extends further past the hole than
+that is cut off and reported as an error.  Using the
+\fB\-\-nohole\%\fP option may take care of the problem.
 
 If the disk was made by a NEC765-compatible controller and has
 sectors longer than 1024 bytes, use the \fB\-z\~7\%\fP option.

@@ -100,6 +100,9 @@ extern int gw_motor(gw_devt gwfd, int drive, int motor);
 
 extern int gw_read_flux(gw_devt gwfd, int revs, int ticks);
 
+extern int gw_read_flux_linger(gw_devt gwfd, int revs, int ticks,
+			       uint32_t linger);
+
 extern int gw_write_flux(gw_devt gwfd, bool cue_at_index,
 			 bool terminate_at_index);
 
@@ -116,6 +119,17 @@ extern int gw_set_pin(gw_devt gwfd, int pin, int level);
 extern int gw_reset(gw_devt gwfd);
 
 extern void gw_reset_async(gw_devt gwfd);
+
+
+/*
+ * True if the firmware takes Read Flux's max_index_linger field.
+ */
+
+static inline bool
+gw_fw_has_index_linger(const struct gw_info *gw_info)
+{
+	return gw_info->fw_major > 0 || gw_info->fw_minor >= 25;
+}
 
 #ifdef __cplusplus
 }

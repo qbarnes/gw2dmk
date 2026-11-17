@@ -132,9 +132,16 @@ dmk_in_range(struct flux2dmk_sm *f2dsm)
 		return 0;
 	}
 
-	/* Stop at leading edge of last index unless in sector data. */
+	/* Stop at the index that closes the revolution, unless that would
+	 * cut a sector in two: one that has started, from the premark of
+	 * its ID through to the end of its data, is read to its end.
+	 * The Greaseweazle reports one edge per index pulse, so the
+	 * closing index is the second edge. */
 	if (fdec->use_hole &&
-	    fdec->index_edge >= 3 &&
+	    fdec->index_edge >= 2 &&
+	    fdec->mark_after == -1 &&
+	    fdec->ibyte == -1 &&
+	    !fdec->awaiting_dam &&
 	    fdec->dbyte == -1 &&
 	    fdec->ebyte == -1) {
 		msg(MSG_HEX, "[index edge %d] ", fdec->index_edge);
@@ -703,7 +710,9 @@ gwflux_decode_bit(struct flux2dmk_sm *f2dsm, int bit)
 	/* XXX Seems to be a natural break here.  Split? */
 
 	if (fdec->mark_after == 0) {
-		fdec->mark_after = -1;
+		/* mark_after stays 0 while the mark is handled, which is
+		 * how dmk_in_range() knows the mark belongs to a premark
+		 * already seen.  The next bit takes it to -1. */
 
 		switch (val) {
 		case 0xfc:
@@ -753,6 +762,19 @@ gwflux_decode_bit(struct flux2dmk_sm *f2dsm, int bit)
 				break;
 
 			if (!fdec->awaiting_dam) {
+				/* With no ID yet on the track, this is the
+				 * data of a sector that lies across the
+				 * index.  Its ID comes round at the end of
+				 * the revolution and the whole sector is
+				 * read then, or reported then if it can't
+				 * be. */
+				if (fdec->use_hole &&
+				    dmk_idam_list_empty(dtsm)) {
+					msg(MSG_IDS, "[DAM of sector across "
+						     "index] ");
+					break;
+				}
+
 				msg(MSG_ERRORS, "[unexpected DAM] ");
 				dtsm->trk_working_stats.errcount++;
 				break;
@@ -1069,6 +1091,13 @@ gwflux_decode_index(uint32_t imark, struct flux2dmk_sm *f2dsm)
 }
 
 
+/*
+ * Account for whatever was still in progress when the flux ran out.
+ * Call this on the working track before it is copied or merged, so
+ * that the errors found here count toward a retry and the sectors
+ * flagged here can be replaced by the merge.
+ */
+
 void
 gw_post_process_track(struct flux2dmk_sm *f2dsm)
 {
@@ -1084,14 +1113,17 @@ gw_post_process_track(struct flux2dmk_sm *f2dsm)
 	}
 
 	if (fdec->dbyte != -1) {
-		dtsm->trk_merged_stats->errcount++;
+		dtsm->trk_working_stats.errcount++;
 		msg(MSG_ERRORS, "[incomplete sector data] ");
 	}
 
-        if (fdec->ebyte != -1) {
-		dtsm->trk_merged_stats->errcount++;
+	if (fdec->ebyte != -1) {
+		dtsm->trk_working_stats.errcount++;
 		msg(MSG_ERRORS, "[incomplete extra data] ");
-        }
+
+		if (dtsm->accum_sectors && !dmk_idam_list_empty(dtsm))
+			dtsm->idam_p[-1] |= DMK_EXTRA_FLAG;
+	}
 
 	msg(MSG_IDS, "\n");
 }

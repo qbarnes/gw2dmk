@@ -65,6 +65,9 @@ extern int gw_get_bandwidth(gw_devt gwfd, double *min_bw, double *max_bw);
 extern ssize_t gw_read_stream(gw_devt gwfd, int revs, int ticks,
 			      uint8_t **fbuf);
 
+extern ssize_t gw_read_stream_linger(gw_devt gwfd, int revs, int ticks,
+				     uint32_t linger, uint8_t **fbuf);
+
 extern ssize_t gw_decode_stream(const uint8_t *fbuf, size_t fbuf_cnt,
 				struct gw_decode_stream_s *gwds);
 

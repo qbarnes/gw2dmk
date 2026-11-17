@@ -32,6 +32,13 @@
 
 #define	GUESS_TRACKS	GW_MAX_TRACKS
 
+/*
+ * How long to keep reading past the index pulse that closes a
+ * revolution, in milliseconds: an eighth of a turn at 300 RPM, which
+ * is room for a 512-byte double-density sector to finish.
+ */
+#define	INDEX_LINGER_MS	25
+
 /* The most data bytes a DMK track buffer can hold. */
 #define	DMK_DATA_MAX	(DMKRD_TRACKLEN_MAX - DMK_TKHDR_SIZE)
 
@@ -882,7 +889,7 @@ fopenwx(const char *file, bool fail_if_exists)
 // XXX Too many args.  Rethink.
 static int
 read_track(struct cmd_settings *cmd_set,
-	   uint32_t sample_freq,
+	   const struct gw_info *gw_info,
 	   struct dmk_file *dmkf,
 	   struct dmk_disk_stats *dds,
 	   int track,
@@ -954,7 +961,7 @@ retry:
 			  side ^ cmd_set->reverse_sides, gwret);
 	}
 
-	fdecoder_init(&flux2dmk.fdec, sample_freq);
+	fdecoder_init(&flux2dmk.fdec, gw_info->sample_freq);
 
 	flux2dmk.fdec.usr_encoding   = cmd_set->usr_encoding;
 	flux2dmk.fdec.first_encoding = *first_encoding;
@@ -976,8 +983,24 @@ retry:
 	flux2dmk.dtsm.dmk_ignore     = cmd_set->ignore;
 	flux2dmk.dtsm.accum_sectors  = cmd_set->join_sectors;
 
+	/*
+	 * Read from index pulse to index pulse and then some.  A sector
+	 * under way at the closing index is decoded to its end, so the
+	 * flux has to run on past that index far enough to hold it.
+	 * Firmware too old to be told how long to linger gets asked for
+	 * a further revolution instead.
+	 */
+
 	uint8_t *fbuf = 0;
-	ssize_t bytes_read = gw_read_stream(cmd_set->fdd.gwfd, 1, 0, &fbuf);
+	ssize_t bytes_read;
+
+	if (gw_fw_has_index_linger(gw_info)) {
+		bytes_read = gw_read_stream_linger(cmd_set->fdd.gwfd, 1, 0,
+				gw_info->sample_freq / (1000 / INDEX_LINGER_MS),
+				&fbuf);
+	} else {
+		bytes_read = gw_read_stream(cmd_set->fdd.gwfd, 2, 0, &fbuf);
+	}
 
 	if (bytes_read < 0) {
 		int	gwerr = (int)-bytes_read;
@@ -1028,6 +1051,10 @@ retry:
 
 	gw_decode_flush(&flux2dmk);
 
+	/* Before the track is copied or merged, so that what this finds
+	 * counts toward a retry and can be repaired by the merge. */
+	gw_post_process_track(&flux2dmk);
+
 	if (flux2dmk.fdec.use_hole && flux2dmk.dtsm.track_hole_p) {
 		dmk_data_rotate(&flux2dmk.dtsm.trk_working,
 				flux2dmk.dtsm.track_hole_p);
@@ -1043,8 +1070,6 @@ retry:
 		*flux2dmk.dtsm.trk_merged_stats =
 					flux2dmk.dtsm.trk_working_stats;
 	}
-
-	gw_post_process_track(&flux2dmk);
 
 	/*
 	 * Flippy check.
@@ -1276,7 +1301,7 @@ leave:;
 
 static void
 gw2dmk(struct cmd_settings *cmd_set,
-       uint32_t sample_freq,
+       const struct gw_info *gw_info,
        struct dmk_file *dmkf)
 {
 restart:
@@ -1328,7 +1353,7 @@ restart:
 	for (int h = 0; h < tracks; ++h) {
 
 		for (int s = 0; s < sides; ++s) {
-			int rtv = read_track(cmd_set, sample_freq,
+			int rtv = read_track(cmd_set, gw_info,
 					     dmkf, &dds, h, s,
 					     &first_encoding, &prev_cyl,
 					     &t0s0ss);
@@ -1819,7 +1844,7 @@ main(int argc, char **argv)
 	if (!dmkf)
 		msg_fatal("Malloc of dmkf failed.\n");
 
-	gw2dmk(&cmd_settings, gw_info.sample_freq, dmkf);
+	gw2dmk(&cmd_settings, &gw_info, dmkf);
 
 	/*
 	 * Optimize the DMK if needed and save it.

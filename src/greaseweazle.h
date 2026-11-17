@@ -166,6 +166,9 @@ struct packed gw_read_flux
     uint32_t ticks;
     /* Maximum index pulses to read (or 0, for no limit). */
     uint16_t max_index;
+    /** OPTIONAL FIELDS: **/
+    /* Linger time, in ticks, to continue reading after @max_index pulses. */
+    uint32_t max_index_linger; /* default: 500 microseconds */
 };
 
 /* CMD_WRITE_FLUX */

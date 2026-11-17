@@ -22,6 +22,9 @@ extern int mfm_valid_clock(uint64_t accum);
 #define SAMPLE_FREQ	24000000u
 #define HALFCELL_TICKS	48
 
+/* Ticks taken by "n" MFM bytes. */
+#define MFM_BYTES(n)	((n) * 16 * HALFCELL_TICKS)
+
 
 struct fluxgen {
 	struct gw_media_encoding	*gme;
@@ -29,6 +32,8 @@ struct fluxgen {
 	int				slots_since_pulse;
 	uint32_t			total_ticks;
 	int				last_mfm_bit;
+	uint32_t			index_at;	/* 0 for none */
+	uint32_t			stop_at;	/* 0 for none */
 };
 
 
@@ -39,6 +44,16 @@ struct fluxgen {
 static void
 fg_slot(struct fluxgen *fg, int bit)
 {
+	/* The flux has run out. */
+	if (fg->stop_at && fg->total_ticks >= fg->stop_at)
+		return;
+
+	/* An index pulse part way through the flux. */
+	if (fg->index_at && fg->total_ticks >= fg->index_at) {
+		gwflux_decode_index(fg->total_ticks, fg->f2dsm);
+		fg->index_at = 0;
+	}
+
 	++fg->slots_since_pulse;
 	fg->total_ticks += HALFCELL_TICKS;
 
@@ -159,16 +174,29 @@ decode_setup(void)
 }
 
 
+/*
+ * The flux has run out: finish the track as gw2dmk's read_track()
+ * does for a first pass.
+ */
+
+static void
+decode_end(void)
+{
+	gw_decode_flush(&f2dsm);
+	gw_post_process_track(&f2dsm);
+
+	*f2dsm.dtsm.trk_merged = f2dsm.dtsm.trk_working;
+	*f2dsm.dtsm.trk_merged_stats = f2dsm.dtsm.trk_working_stats;
+}
+
+
+/* The index pulse that closes the revolution, then no more flux. */
+
 static void
 decode_finish(struct fluxgen *fg)
 {
 	gwflux_decode_index(fg->total_ticks, &f2dsm);
-	gw_decode_flush(&f2dsm);
-
-	*f2dsm.dtsm.trk_merged = f2dsm.dtsm.trk_working;
-	*f2dsm.dtsm.trk_merged_stats = f2dsm.dtsm.trk_working_stats;
-
-	gw_post_process_track(&f2dsm);
+	decode_end();
 }
 
 
@@ -398,6 +426,137 @@ test_mfm_bad_crc(void)
 }
 
 
+/*
+ * Sizes in bytes of the pieces of the track the index tests build:
+ * a lead-in gap and two of mfm_sector()'s 256-byte sectors.
+ */
+
+#define T_LEADIN	32
+#define T_SEC_ID_END	(12 + 3 + 5 + 2)	/* through the ID CRC */
+#define T_SEC_DAM_END	(T_SEC_ID_END + 22 + 12 + 3 + 1)
+#define T_SEC_LEN	(T_SEC_DAM_END + 256 + 2 + 24)
+#define T_SEC2		(T_LEADIN + T_SEC_LEN)	/* start of sector 2 */
+
+
+/*
+ * Decode two sectors with the closing index pulse "index_at" bytes
+ * into the flux and the flux ending "stop_after" bytes later, or
+ * running to the end of the second sector if that is 0.
+ */
+
+static void
+index_track(int index_at, int stop_after)
+{
+	static uint8_t	data1[256], data2[256];
+
+	for (int i = 0; i < 256; ++i) {
+		data1[i] = i;
+		data2[i] = 255 - i;
+	}
+
+	struct fluxgen	fg = decode_setup();
+
+	fg.index_at = MFM_BYTES(index_at);
+	if (stop_after)
+		fg.stop_at = MFM_BYTES(index_at + stop_after);
+
+	mfm_fill(&fg, 0x4e, T_LEADIN);
+	mfm_sector(&fg, 5, 0, 1, data1, 1);
+	mfm_sector(&fg, 5, 0, 2, data2, 1);
+
+	/* On round to the start of the track again. */
+	mfm_fill(&fg, 0x4e, T_LEADIN);
+	mfm_sector(&fg, 5, 0, 1, data1, 1);
+
+	decode_end();
+}
+
+
+/*
+ * A sector that has started when the closing index pulse arrives is
+ * read to its end, whichever part of it the pulse lands in, and the
+ * track stops there rather than running on into the next sector.
+ * "Started" is from when its premark is recognized, two bytes in; an
+ * index pulse any earlier leaves enough premark after it for the
+ * sector to be found at the start of the track instead.
+ */
+
+static void
+test_index_in_sector(void)
+{
+	static const int	index_at[] = {
+		T_SEC2 + 12 + 2,		/* in the ID's premark */
+		T_SEC2 + 12 + 3 + 2,		/* in the ID */
+		T_SEC2 + T_SEC_ID_END + 10,	/* between ID and DAM */
+		T_SEC2 + T_SEC_DAM_END + 100,	/* in the data */
+		T_SEC2 + T_SEC_DAM_END + 257	/* in the data CRC */
+	};
+
+	for (int i = 0; i < (int)(sizeof(index_at)/sizeof(index_at[0])); ++i) {
+		index_track(index_at[i], 0);
+
+		CHECK_EQ(trk_merged_stats.good_sectors, 2);
+		CHECK_EQ(trk_merged_stats.errcount, 0);
+		CHECK(trk_merged.idam_offset[1] != 0);
+		CHECK(!(trk_merged.idam_offset[1] & DMK_EXTRA_FLAG));
+		CHECK_EQ(trk_merged.idam_offset[2], 0);
+	}
+}
+
+
+/*
+ * If the flux ends before that sector does, it is an error, counted
+ * where a retry will see it, and the sector is flagged so a merge
+ * can replace it.
+ */
+
+static void
+test_index_in_sector_cut_short(void)
+{
+	/* In the data, with the flux ending 16 bytes on. */
+	index_track(T_SEC2 + T_SEC_DAM_END + 100, 16);
+
+	CHECK_EQ(trk_merged_stats.good_sectors, 1);
+	CHECK_EQ(trk_merged_stats.errcount, 1);
+	CHECK(trk_merged.idam_offset[1] & DMK_EXTRA_FLAG);
+	CHECK_EQ(trk_merged.idam_offset[2], 0);
+
+	/* Between the ID and the DAM likewise. */
+	index_track(T_SEC2 + T_SEC_ID_END + 2, 16);
+
+	CHECK_EQ(trk_merged_stats.good_sectors, 1);
+	CHECK_EQ(trk_merged_stats.errcount, 1);
+	CHECK(trk_merged.idam_offset[1] & DMK_EXTRA_FLAG);
+}
+
+
+/*
+ * A sector that starts after the closing index pulse belongs to the
+ * next revolution.  It gets no IDAM pointer, however much of it the
+ * flux goes on to hold.
+ */
+
+static void
+test_sector_after_index(void)
+{
+	static const int	stop_after[] = {
+		T_LEADIN + 12 + 3 + 3,		/* part of the ID */
+		T_LEADIN + T_SEC_ID_END + 30,	/* the ID, no DAM */
+		0				/* all of it */
+	};
+
+	for (int i = 0; i < (int)(sizeof(stop_after)/sizeof(stop_after[0]));
+	     ++i) {
+		index_track(T_LEADIN + 2 * T_SEC_LEN, stop_after[i]);
+
+		CHECK_EQ(trk_merged_stats.good_sectors, 2);
+		CHECK_EQ(trk_merged_stats.errcount, 0);
+		CHECK(trk_merged.idam_offset[1] != 0);
+		CHECK_EQ(trk_merged.idam_offset[2], 0);
+	}
+}
+
+
 static void
 test_encoding_name(void)
 {
@@ -435,6 +594,9 @@ main(void)
 	test_mfm_track();
 	test_fm_track();
 	test_mfm_bad_crc();
+	test_index_in_sector();
+	test_index_in_sector_cut_short();
+	test_sector_after_index();
 
 	return test_exit("test_gwdecode");
 }

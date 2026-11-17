@@ -387,7 +387,32 @@ cmp -s "$tmp/d12/v3.log" "$tmp/d12/v3.out" || \
 	fail "dmk2gw -u with one-digit -v did not log the screen output"
 stop_gwsim
 
-echo "=== test 13: option handling"
+echo "=== test 13: sectors lying across the index are read whole"
+# The index pulse lands in a sector's data, between an ID and its data,
+# in the gap between sectors, and in the gap at the end of the track.
+# -l makes room for the sector that runs on past the index.
+"$bld/mkdmk" -t 3 -s 1 "$tmp/skew.dmk"
+for skew in 3 12 47 50 86 99; do
+	start_gwsim -D "0:525dd,skew=$skew" -i "0:$tmp/skew.dmk"
+	run_timeout 120 "$bld/gw2dmk" -G "$tmp/pty" -d a -k 2 -m 1 -t 3 -s 1 \
+		-l 7168 --force "$tmp/skewout.dmk" > "$tmp/skew.log" 2>&1 || \
+		{ cat "$tmp/skew.log"; fail "gw2dmk at skew $skew"; }
+	stop_gwsim
+	"$bld/mkdmk" -c "$tmp/skew.dmk" "$tmp/skewout.dmk" > /dev/null || \
+		fail "sector lost at index skew $skew"
+	grep -q " 0 unrecovered errors, 0 retries" "$tmp/skew.log" || \
+		{ cat "$tmp/skew.log"; fail "errors at index skew $skew"; }
+done
+# Firmware too old to take a linger time is read for another revolution.
+start_gwsim -m f1-old -D "0:525dd,skew=3" -i "0:$tmp/skew.dmk"
+run_timeout 120 "$bld/gw2dmk" -G "$tmp/pty" -d a -k 2 -m 1 -t 3 -s 1 \
+	-l 7168 --force "$tmp/skewout.dmk" > "$tmp/skew.log" 2>&1 || \
+	{ cat "$tmp/skew.log"; fail "gw2dmk with old firmware"; }
+stop_gwsim
+"$bld/mkdmk" -c "$tmp/skew.dmk" "$tmp/skewout.dmk" > /dev/null || \
+	fail "sector lost at the index with old firmware"
+
+echo "=== test 14: option handling"
 # These need no Greaseweazle: each ends in the usage message, which
 # shows the settings in effect, or in an error.
 opt_usage() {

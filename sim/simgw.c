@@ -8,6 +8,8 @@ static const struct sim_gw_model gw_models[] = {
 	/* name    fw     hw model  usb  max_cmd    sample_freq */
 	{ "f7",	   1, 5,  7, 0,	    2,	 CMD_RESET, 72000000 },
 	{ "v4.1",  1, 5,  4, 1,	    1,	 CMD_RESET, 72000000 },
+	/* Firmware from before Read Flux took a linger time. */
+	{ "f1-old", 0, 24, 1, 0,    1,	 CMD_RESET, 72000000 },
 };
 
 #define N_GW_MODELS	(sizeof(gw_models) / sizeof(gw_models[0]))

@@ -298,8 +298,13 @@ do_read_flux(struct sim_proto *sp)
 	max_ticks = get_le32(&sp->cbuf[2]);
 	max_index = get_le16(&sp->cbuf[6]);
 
-	if (sp->cbuf[1] == 12)
+	if (sp->cbuf[1] == 12) {
+		/* The field arrived with firmware 0.25. */
+		if (gw->model->fw_major == 0 && gw->model->fw_minor < 25)
+			return reply(sp, ACK_BAD_COMMAND, NULL, 0);
+
 		linger = get_le32(&sp->cbuf[8]);
+	}
 
 	if (gw->sel_unit < 0)
 		return reply(sp, ACK_NO_UNIT, NULL, 0);

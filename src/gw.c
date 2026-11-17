@@ -700,6 +700,36 @@ gw_read_flux(gw_devt gwfd, int revs, int ticks)
 }
 
 
+/*
+ * As gw_read_flux(), and keep reading for "linger" ticks after the
+ * last index pulse rather than the firmware's default 500us.  The
+ * field is optional in the command and only firmware from 0.25 on
+ * accepts it; see gw_fw_has_index_linger().
+ */
+
+int
+gw_read_flux_linger(gw_devt gwfd, int revs, int ticks, uint32_t linger)
+{
+	uint16_t crevs  = revs ? revs+1 : 0;
+	uint32_t cticks = ticks;
+
+	return gw_do_command(gwfd,
+			     &(struct gw_cmd){(uint8_t[])
+			     {CMD_READ_FLUX, 12,
+			     cticks & 0xff,
+			     (cticks >> 8) & 0xff,
+			     (cticks >> 16) & 0xff,
+			     (cticks >> 24) & 0xff,
+			     crevs & 0xff,
+			     (crevs >> 8) & 0xff,
+			     linger & 0xff,
+			     (linger >> 8) & 0xff,
+			     (linger >> 16) & 0xff,
+			     (linger >> 24) & 0xff},
+			     12, { 0, 0 }, 0, 0, 0});
+}
+
+
 int
 gw_write_flux(gw_devt gwfd, bool cue_at_index, bool terminate_at_index)
 {

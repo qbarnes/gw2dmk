@@ -64,11 +64,9 @@ gw_get_bandwidth(gw_devt gwfd, double *min_bw, double *max_bw)
  * Data returned via fbuf, must be free()d by caller when done.
  */
 
-ssize_t
-gw_read_stream(gw_devt gwfd, int revs, int ticks, uint8_t **fbuf)
+static ssize_t
+read_stream(gw_devt gwfd, int cmd_ret, uint8_t **fbuf)
 {
-	int cmd_ret = gw_read_flux(gwfd, revs, ticks);
-
 	if (cmd_ret != ACK_OKAY)
 		return cmd_ret < 0 ? -99 : -cmd_ret;
 
@@ -143,6 +141,28 @@ flux_status:
 		return cmd_ret < 0 ? -99 : -cmd_ret;
 
 	return fbuf_cnt;
+}
+
+
+ssize_t
+gw_read_stream(gw_devt gwfd, int revs, int ticks, uint8_t **fbuf)
+{
+	return read_stream(gwfd, gw_read_flux(gwfd, revs, ticks), fbuf);
+}
+
+
+/*
+ * As gw_read_stream(), reading on for "linger" ticks past the last
+ * index pulse.  Needs firmware for which gw_fw_has_index_linger().
+ */
+
+ssize_t
+gw_read_stream_linger(gw_devt gwfd, int revs, int ticks, uint32_t linger,
+		      uint8_t **fbuf)
+{
+	return read_stream(gwfd,
+			   gw_read_flux_linger(gwfd, revs, ticks, linger),
+			   fbuf);
 }
 
 
