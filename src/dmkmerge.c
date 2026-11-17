@@ -106,13 +106,18 @@ copy_preamble(uint8_t **dst, uint8_t *track)
  * Takes a very simple-minded approach and cannot cope with a situation
  * where sectors appear to be missing because of damage to the IDAM or DAM
  * headers.
+ *
+ * "tracklen_max" is the DMK's track length.  Sectors taken from
+ * different reads can add up to more than either read did, and a
+ * merged track longer than that would be cut off when written.
  */
 
 void
 merge_sectors(struct dmk_track *trk_merged,
 	      struct dmk_track_stats *trk_merged_stats,
 	      struct dmk_track *trk_working,
-	      struct dmk_track_stats *trk_working_stats)
+	      struct dmk_track_stats *trk_working_stats,
+	      int tracklen_max)
 {
 	uint8_t *dmk_merged_track = trk_merged->track;
 	uint8_t *dmk_track        = trk_working->track;
@@ -195,7 +200,7 @@ merge_sectors(struct dmk_track *trk_merged,
 				 * to be dropped along with it. */
 				if (seclen <= 0
 				    || sec_data_p + seclen >
-				    dmk_tmp_track + DMKRD_TRACKLEN_MAX)
+				    dmk_tmp_track + tracklen_max)
 					continue;
 
 				tmp_data_p = sec_data_p;
@@ -234,7 +239,7 @@ merge_sectors(struct dmk_track *trk_merged,
 				overflow = 1;
 			else if (seclen < 0
 				 || tmp_data_p + seclen >
-					dmk_tmp_track + DMKRD_TRACKLEN_MAX)
+					dmk_tmp_track + tracklen_max)
 				overflow = 1;
 			else {
 				*tmp_idam_p++ =

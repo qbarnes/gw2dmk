@@ -17,7 +17,8 @@ extern void
 merge_sectors(struct dmk_track *trk_merged,
               struct dmk_track_stats *trk_merged_stats,
               struct dmk_track *trk_working,
-              struct dmk_track_stats *trk_working_stats);
+              struct dmk_track_stats *trk_working_stats,
+              int tracklen_max);
 
 
 #ifdef __cplusplus

@@ -152,13 +152,16 @@ static struct dmk_disk_stats	dds;
 static struct dmk_header	header;
 static struct gw_media_encoding	gme;
 
+/* DMK track length the next decode_setup() gives the decoder. */
+static uint16_t			setup_tracklen = DMKRD_TRACKLEN_5;
+
 
 static struct fluxgen
 decode_setup(void)
 {
 	dmk_disk_stats_init(&dds);
 	dmk_track_stats_init(&trk_merged_stats);
-	dmk_header_init(&header, 1, DMKRD_TRACKLEN_5);
+	dmk_header_init(&header, 1, setup_tracklen);
 	memset(&trk_merged, 0, sizeof(trk_merged));
 
 	fdecoder_init(&f2dsm.fdec, SAMPLE_FREQ);
@@ -557,6 +560,65 @@ test_sector_after_index(void)
 }
 
 
+/*
+ * A track longer than the DMK's track length: what doesn't fit is
+ * reported if it is a sector, and dropped quietly if it is only gap.
+ * Either way nothing in the IDAM table points past the end.
+ */
+
+static void
+test_track_too_long(void)
+{
+	static const struct {
+		int	data_len;	/* DMK track data bytes */
+		int	good, errs, idams;
+	} tc[] = {
+		/* Ends in the gap after sector 2: nothing lost. */
+		{ T_LEADIN + 2 * T_SEC_LEN - 10,	2, 0, 2 },
+		/* Ends in sector 2's data. */
+		{ T_SEC2 + T_SEC_DAM_END + 100,		1, 1, 2 },
+		/* Ends between sector 2's ID and its data. */
+		{ T_SEC2 + T_SEC_ID_END + 10,		1, 1, 2 },
+		/* Ends in sector 2's ID. */
+		{ T_SEC2 + 12 + 3 + 2,			1, 1, 1 },
+		/* Ends before sector 2 starts. */
+		{ T_SEC2 + 5,				1, 1, 1 }
+	};
+
+	for (int i = 0; i < (int)(sizeof(tc)/sizeof(tc[0])); ++i) {
+		setup_tracklen = DMK_TKHDR_SIZE + tc[i].data_len;
+
+		/* Index in the gap after sector 2. */
+		index_track(T_LEADIN + 2 * T_SEC_LEN + 20, 0);
+
+		CHECK_EQ(trk_merged_stats.good_sectors, tc[i].good);
+		CHECK_EQ(trk_merged_stats.errcount, tc[i].errs);
+		CHECK(trk_merged.track_len <= setup_tracklen);
+
+		int	idams = 0;
+
+		for (int s = 0; s < DMK_MAX_SECTORS; ++s) {
+			int	off = trk_merged.idam_offset[s] &
+						DMK_IDAMP_BITS;
+
+			if (!off)
+				break;
+
+			++idams;
+			CHECK(off < setup_tracklen);
+		}
+
+		CHECK_EQ(idams, tc[i].idams);
+
+		/* A sector cut short is flagged for the merge. */
+		if (tc[i].idams == 2 && tc[i].errs)
+			CHECK(trk_merged.idam_offset[1] & DMK_EXTRA_FLAG);
+	}
+
+	setup_tracklen = DMKRD_TRACKLEN_5;
+}
+
+
 static void
 test_encoding_name(void)
 {
@@ -597,6 +659,7 @@ main(void)
 	test_index_in_sector();
 	test_index_in_sector_cut_short();
 	test_sector_after_index();
+	test_track_too_long();
 
 	return test_exit("test_gwdecode");
 }

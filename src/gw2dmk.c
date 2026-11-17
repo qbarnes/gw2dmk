@@ -844,10 +844,28 @@ pulse_fn(uint32_t pulse, void *data)
 }
 
 
-static void
-dmk_file_init(struct dmk_file *dmkf)
+/*
+ * The DMK track length to read with: the user's, or the one for the
+ * kind of disk.  The decoder needs it while reading, to know when a
+ * track is full and how far round it has come.
+ */
+
+static uint16_t
+dmk_tracklen(const struct cmd_settings *cmd_set)
 {
-	dmk_header_init(&dmkf->header, 0, DMKRD_TRACKLEN_MAX);
+	if (cmd_set->usr_dmktracklen)
+		return cmd_set->usr_dmktracklen;
+
+	return (uint16_t[]){ 0, DMKRD_TRACKLEN_5, DMKRD_TRACKLEN_5,
+			     DMKRD_TRACKLEN_8, DMKRD_TRACKLEN_3HD
+			   }[cmd_set->fdd.kind];
+}
+
+
+static void
+dmk_file_init(struct dmk_file *dmkf, uint16_t tracklen)
+{
+	dmk_header_init(&dmkf->header, 0, tracklen);
 
 	memset(dmkf->track, 0, sizeof(dmkf->track));
 }
@@ -1064,7 +1082,8 @@ retry:
 		merge_sectors(flux2dmk.dtsm.trk_merged,
 			      flux2dmk.dtsm.trk_merged_stats,
 			      &flux2dmk.dtsm.trk_working,
-			      &flux2dmk.dtsm.trk_working_stats);
+			      &flux2dmk.dtsm.trk_working_stats,
+			      dmkf->header.tracklen);
 	} else {
 		*flux2dmk.dtsm.trk_merged = flux2dmk.dtsm.trk_working;
 		*flux2dmk.dtsm.trk_merged_stats =
@@ -1317,7 +1336,7 @@ restart:
         	    encoding_name(cmd_set->usr_encoding));
 	}
 
-	dmk_file_init(dmkf);
+	dmk_file_init(dmkf, dmk_tracklen(cmd_set));
 
 	struct dmk_disk_stats dds;
 	dmk_disk_stats_init(&dds);
@@ -1847,26 +1866,18 @@ main(int argc, char **argv)
 	gw2dmk(&cmd_settings, &gw_info, dmkf);
 
 	/*
-	 * Optimize the DMK if needed and save it.
+	 * Optimize the DMK if needed and save it.  The track length was
+	 * settled before reading; only shortening it to fit is left.
 	 */
 
-	if (cmd_settings.usr_dmktracklen) {
-		dmkf->header.tracklen = cmd_settings.usr_dmktracklen;
-	} else {
-		dmkf->header.tracklen =
-			(uint16_t[]){ 0, DMKRD_TRACKLEN_5, DMKRD_TRACKLEN_5,
-				      DMKRD_TRACKLEN_8, DMKRD_TRACKLEN_3HD
-				    }[cmd_settings.fdd.kind];
+	if (cmd_settings.dmkopt && !cmd_settings.usr_dmktracklen) {
+		uint16_t	old_tracklen = dmkf->header.tracklen;
 
-		if (cmd_settings.dmkopt) {
-			uint16_t	old_tracklen = dmkf->header.tracklen;
+		dmkf->header.tracklen = dmk_track_length_optimal(dmkf);
 
-			dmkf->header.tracklen = dmk_track_length_optimal(dmkf);
-
-			msg(MSG_ERRORS, "DMK track length optimized from %d "
-					"to %d.\n", old_tracklen,
-					dmkf->header.tracklen);
-		}
+		msg(MSG_ERRORS, "DMK track length optimized from %d "
+				"to %d.\n", old_tracklen,
+				dmkf->header.tracklen);
 	}
 
 	msg(MSG_NORMAL, "Writing DMK...");

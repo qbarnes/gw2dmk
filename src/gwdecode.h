@@ -101,6 +101,7 @@ struct dmk_track_sm {
 
 	int			dmk_ignored;
 	int			dmk_full;
+	int			dmk_overrun;	/* Track outgrew the DMK's */
 
 	/* From user args. */
 	int			dmk_iam_pos;

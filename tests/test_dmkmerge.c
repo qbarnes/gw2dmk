@@ -17,6 +17,7 @@
 #define SEC1_OFF	(DMK_TKHDR_SIZE + PRE_LEN)
 #define SEC2_OFF	(SEC1_OFF + SEC_LEN)
 #define TRK_LEN		(SEC2_OFF + SEC_LEN)
+#define TRK_MAX		DMKRD_TRACKLEN_MAX	/* the DMK's track length */
 
 
 static void
@@ -76,7 +77,7 @@ test_clean_read(void)
 	build_track(&merged, &mstats, 1, 1, 0xbb);
 	mstats.reused_sectors = 1;
 
-	merge_sectors(&merged, &mstats, &working, &wstats);
+	merge_sectors(&merged, &mstats, &working, &wstats, TRK_MAX);
 
 	CHECK_EQ(mstats.errcount, 0);
 	CHECK_EQ(mstats.good_sectors, 2);
@@ -101,7 +102,7 @@ test_repair(void)
 	build_track(&working, &wstats, 0, 1, 0xaa);
 
 	dirty_stack();
-	merge_sectors(&merged, &mstats, &working, &wstats);
+	merge_sectors(&merged, &mstats, &working, &wstats, TRK_MAX);
 
 	CHECK_EQ(mstats.errcount, 0);
 	CHECK_EQ(mstats.reused_sectors, 1);
@@ -153,7 +154,7 @@ test_keep_previous(void)
 	/* Current read: both sectors bad. */
 	build_track(&working, &wstats, 1, 1, 0xaa);
 
-	merge_sectors(&merged, &mstats, &working, &wstats);
+	merge_sectors(&merged, &mstats, &working, &wstats, TRK_MAX);
 
 	CHECK_EQ(mstats.errcount, 0);
 	CHECK_EQ(mstats.reused_sectors, 0);
@@ -180,7 +181,7 @@ test_no_replacement(void)
 	/* Current read: sector 2 bad. */
 	build_track(&working, &wstats, 0, 1, 0xaa);
 
-	merge_sectors(&merged, &mstats, &working, &wstats);
+	merge_sectors(&merged, &mstats, &working, &wstats, TRK_MAX);
 
 	CHECK_EQ(mstats.errcount, 1);
 	CHECK_EQ(mstats.reused_sectors, 0);
@@ -213,7 +214,7 @@ test_rejected_first_sector(void)
 	/* Current read: both bad. */
 	build_track(&working, &wstats, 1, 1, 0xaa);
 
-	merge_sectors(&merged, &mstats, &working, &wstats);
+	merge_sectors(&merged, &mstats, &working, &wstats, TRK_MAX);
 
 	/* Sector 2 was repaired; sector 1 is the current read's, sitting
 	 * right after a single preamble. */
@@ -226,6 +227,32 @@ test_rejected_first_sector(void)
 }
 
 
+/* A merged track too long for the DMK is not used: sectors from
+ * different reads can add up to more than the track length. */
+
+static void
+test_too_long_for_dmk(void)
+{
+	static struct dmk_track		working, merged;
+	struct dmk_track_stats		wstats, mstats;
+
+	/* Previous read: sector 1 bad; sector 2 good, with a long gap
+	 * after it. */
+	build_track(&merged, &mstats, 1, 0, 0xbb);
+	merged.track_len = TRK_LEN + 40;
+
+	/* Current read: sector 2 bad. */
+	build_track(&working, &wstats, 0, 1, 0xaa);
+
+	/* The repaired track would be 40 bytes over this length. */
+	merge_sectors(&merged, &mstats, &working, &wstats, TRK_LEN + 20);
+
+	CHECK_EQ(mstats.reused_sectors, 0);
+	CHECK_EQ(mstats.errcount, 1);
+	CHECK(merged.track_len <= TRK_LEN + 20);
+}
+
+
 int
 main(void)
 {
@@ -234,6 +261,7 @@ main(void)
 	test_keep_previous();
 	test_no_replacement();
 	test_rejected_first_sector();
+	test_too_long_for_dmk();
 
 	return test_exit("test_dmkmerge");
 }

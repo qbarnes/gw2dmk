@@ -85,6 +85,7 @@ dmk_track_sm_init(struct dmk_track_sm *dtsm,
 
 		.dmk_ignored      = 0,
 		.dmk_full         = 0,
+		.dmk_overrun      = 0,
 
 		/* Should be from user args upon return. */
 		.dmk_iam_pos      = -1,
@@ -180,22 +181,37 @@ dmk_data(struct flux2dmk_sm *f2dsm, unsigned char byte, int encoding)
 		    !(dtsm->header->options & DMK_SDEN_OPT)) {
 			*dtsm->track_data_p++ = byte;
 		}
+
+		dtsm->trk_working.track_len =
+				dtsm->track_data_p - dtsm->trk_working.track;
+		return;
 	}
 
-	dtsm->trk_working.track_len =
-				dtsm->track_data_p - dtsm->trk_working.track;
+	/*
+	 * No room for this byte: the track is longer than the DMK's
+	 * track length.
+	 */
 
-#if 0
-	// XXX With reallocing tracks, do we need this, or just max check?
-	if (dtsm->track_data_p - dtsm->trk_working.track > dtsm->header->tracklen - 2) {
-printf("dtsm->track_data_p = %p, dtsm->trk_working.track = %p, dtsm->header->tracklen = %d\n", dtsm->track_data_p, dtsm->trk_working.track, dtsm->header->tracklen);
-exit(0);
-
-		/* No room for more bytes after this one */
+	if (!dtsm->dmk_overrun) {
 		msg(MSG_HEX, "[DMK track buffer full] ");
+		dtsm->dmk_overrun = 1;
+	}
+
+	/*
+	 * If that cuts a sector short, stop here; what is left of it
+	 * unfinished is reported by gw_post_process_track().  When
+	 * reading from index to index, gap bytes can be dropped without
+	 * loss, so carry on in case that is all there is before the
+	 * index.  Without the index to say where the track ends, stop.
+	 */
+
+	if (fdec->ibyte != -1 || fdec->awaiting_dam ||
+	    fdec->dbyte > 0 || fdec->ebyte > 0) {
+		msg(MSG_ERRORS, "[sector past end of DMK track] ");
+		dtsm->dmk_full = 1;
+	} else if (!fdec->use_hole) {
 		dtsm->dmk_full = 1;
 	}
-#endif
 }
 
 
@@ -264,6 +280,12 @@ dmk_idam(struct flux2dmk_sm *f2dsm, unsigned char byte, int encoding)
 			fdec->ibyte = 0;
 			dmk_data(f2dsm, byte, encoding);
 		}
+	} else if (fdec->use_hole) {
+		/* A sector that starts before the index but past the end
+		 * of the DMK track is one that is being lost. */
+		msg(MSG_ERRORS, "[sector past end of DMK track] ");
+		dtsm->trk_working_stats.errcount++;
+		dtsm->dmk_full = 1;
 	}
 }
 
@@ -1107,9 +1129,17 @@ gw_post_process_track(struct flux2dmk_sm *f2dsm)
 	check_missing_dam(f2dsm);
 
 	if (fdec->ibyte != -1) {
-		/* Ignore incomplete sector IDs; assume they are wraparound */
-		msg(MSG_IDS, "[wraparound] ");
 		*--dtsm->idam_p = 0;
+
+		if (fdec->use_hole && dtsm->dmk_overrun) {
+			/* Cut off by the end of the DMK track. */
+			msg(MSG_ERRORS, "[sector past end of DMK track] ");
+			dtsm->trk_working_stats.errcount++;
+		} else {
+			/* Ignore incomplete sector IDs; assume they are
+			 * wraparound */
+			msg(MSG_IDS, "[wraparound] ");
+		}
 	}
 
 	if (fdec->dbyte != -1) {

@@ -412,7 +412,31 @@ stop_gwsim
 "$bld/mkdmk" -c "$tmp/skew.dmk" "$tmp/skewout.dmk" > /dev/null || \
 	fail "sector lost at the index with old firmware"
 
-echo "=== test 14: option handling"
+echo "=== test 14: sectors that do not fit the DMK track are reported"
+# With -l 5000 the last two sectors of each track have no room.  That
+# once read as "16 good sectors, 0 errors" with a pointer past the end.
+start_gwsim -D 0:525dd -i "0:$tmp/skew.dmk"
+run_timeout 120 "$bld/gw2dmk" -G "$tmp/pty" -d a -k 2 -m 1 -t 3 -s 1 -x 0 \
+	-l 5000 --force "$tmp/short.dmk" > "$tmp/short.log" 2>&1 || \
+	{ cat "$tmp/short.log"; fail "gw2dmk -l 5000"; }
+grep -q "^3 bad tracks, 3 unrecovered errors" "$tmp/short.log" || \
+	{ cat "$tmp/short.log"; fail "-l 5000 lost sectors unreported"; }
+# No IDAM pointer may point past the track.
+od -An -v -tu2 -j16 -N128 "$tmp/short.dmk" | tr -s ' ' '\n' | \
+	awk 'NF && ($1 % 16384) >= 5000 { bad = 1 } END { exit bad }' || \
+	fail "-l 5000 left an IDAM pointer past the track end"
+# The same disk with its index skewed has a sector across the index
+# that the default track length cannot hold.
+stop_gwsim
+start_gwsim -D "0:525dd,skew=3" -i "0:$tmp/skew.dmk"
+run_timeout 120 "$bld/gw2dmk" -G "$tmp/pty" -d a -k 2 -m 1 -t 3 -s 1 -x 0 \
+	--force "$tmp/short2.dmk" > "$tmp/short2.log" 2>&1 || \
+	{ cat "$tmp/short2.log"; fail "gw2dmk at skew 3"; }
+grep -q " 0 unrecovered errors" "$tmp/short2.log" && \
+	{ cat "$tmp/short2.log"; fail "cut-off sector unreported"; }
+stop_gwsim
+
+echo "=== test 15: option handling"
 # These need no Greaseweazle: each ends in the usage message, which
 # shows the settings in effect, or in an error.
 opt_usage() {
