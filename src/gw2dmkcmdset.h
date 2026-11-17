@@ -39,7 +39,7 @@ struct cmd_settings {
 	enum dmk_encoding_mode	usr_encoding;
 	bool			reverse_sides;
 	bool			hole;
-	bool			alternate;
+	int			alternate;
 	unsigned int		quirk;
 	int			iam_pos;
 	int			fmtimes;

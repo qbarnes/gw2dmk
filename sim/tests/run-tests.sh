@@ -293,4 +293,17 @@ if run_timeout 60 "$bld/dmk2gw" -a 0 -d a "$tmp/golden.dmk" \
 	fail "rateadj -a 0 not rejected"
 fi
 
+echo "=== test 10: option handling"
+# These need no Greaseweazle: each ends in the usage message, which
+# shows the settings in effect, or in an error.
+opt_usage() {
+	# opt_usage ARGS...: run gw2dmk with no DMK file so it prints usage.
+	run_timeout 60 "$bld/gw2dmk" --noconfig "$@" 2>&1
+}
+# -a takes 0 to 3; 2 and 3 once collapsed to 1.
+for a in 0 1 2 3; do
+	opt_usage -a "$a" | grep -q "^  -a alternate .*\[$a\]\$" || \
+		fail "-a $a not kept"
+done
+
 echo "=== all tests passed"
