@@ -135,10 +135,12 @@ merge_sectors(struct dmk_track *trk_merged,
 		return;
 	}
 
+	/* Cleared in full: if this becomes the merged track, the whole
+	 * buffer is what gets written to the DMK file. */
 	struct dmk_track tmp_track;
 	uint8_t *dmk_tmp_track = tmp_track.track;
 
-	memset(dmk_tmp_track, 0, DMK_TKHDR_SIZE);
+	memset(&tmp_track, 0, sizeof(tmp_track));
 	uint8_t *tmp_data_p  = dmk_tmp_track + DMK_TKHDR_SIZE;
 	uint16_t *tmp_idam_p = tmp_track.idam_offset;
 

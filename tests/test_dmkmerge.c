@@ -51,6 +51,19 @@ build_track(struct dmk_track *trk, struct dmk_track_stats *stats,
 }
 
 
+/* Leave a known non-zero pattern on the stack where merge_sectors()
+ * will next put its scratch track. */
+
+static void __attribute__((noinline))
+dirty_stack(void)
+{
+	volatile uint8_t	junk[sizeof(struct dmk_track) + 4096];
+
+	for (size_t i = 0; i < sizeof(junk); ++i)
+		junk[i] = 0xa5;
+}
+
+
 /* A clean read replaces any previous merge result outright. */
 
 static void
@@ -87,10 +100,20 @@ test_repair(void)
 	/* Current read: sector 1 good, sector 2 bad. */
 	build_track(&working, &wstats, 0, 1, 0xaa);
 
+	dirty_stack();
 	merge_sectors(&merged, &mstats, &working, &wstats);
 
 	CHECK_EQ(mstats.errcount, 0);
 	CHECK_EQ(mstats.reused_sectors, 1);
+
+	/* The whole track buffer is written to the DMK, so nothing past
+	 * the merged data may be left over from the stack. */
+	int	stray = 0;
+
+	for (int i = merged.track_len; i < DMKRD_TRACKLEN_MAX; ++i)
+		stray += merged.track[i] != 0;
+
+	CHECK_EQ(stray, 0);
 
 	/* Preamble and sector 1 from the current read. */
 	CHECK(memcmp(merged.track + DMK_TKHDR_SIZE,
