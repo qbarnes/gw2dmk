@@ -12,6 +12,10 @@ endif
 
 CFLAGS   = -O -g -Wall -Werror -Wfatal-errors
 
+# Flags the build cannot do without are added with "override" so that
+# CFLAGS or CPPFLAGS given on the make command line add to them rather
+# than replace them.
+#
 # Have the compiler write each object's header dependencies to a .d
 # file next to it, read back in at the bottom of this makefile.
 override CPPFLAGS += -MMD -MP
@@ -25,7 +29,7 @@ ifeq ($(target_os),Darwin)
   # 11.0 is the oldest release the arm64 slice can target at all.
   # $(LINK.c) passes CFLAGS to the link too, so this covers both.
   macos_min ?= 11.0
-  CFLAGS    += -mmacosx-version-min=$(macos_min)
+  override CFLAGS += -mmacosx-version-min=$(macos_min)
   # gwscan_darwin.c enumerates USB serial devices through IOKit.
   LDLIBS    += -framework IOKit -framework CoreFoundation
 endif
@@ -127,7 +131,7 @@ check: $(check_bins)
 
 release: $(TARBALLGZ)
 
-gwhist.o gw2dmk.o dmk2gw.o: CFLAGS += '-DVERSION="$(VERSION)"'
+gwhist.o gw2dmk.o dmk2gw.o: override CPPFLAGS += '-DVERSION="$(VERSION)"'
 
 gw2dmk$E: msg.o gw.o gwx.o gwhisto.o gwdetect.o gwscan.o gwscan_darwin.o \
 	gwscan_linux.o gwscan_win.o gwdecode.o gwmedia.o gwreplay.o dmk.o \
@@ -143,20 +147,20 @@ gwhist$E: msg.o gw.o gwx.o gwhisto.o gwdetect.o gwscan.o gwscan_darwin.o \
 	gwscan_linux.o gwscan_win.o cmdutil.o cfgfile.o gwhist.o
 	$(LINK.c) $^ $(LOADLIBES) $(LDLIBS) -o '$@'
 
-$(sim_objs): CFLAGS += -I'$(inc_dir)'
+$(sim_objs): override CPPFLAGS += -I'$(inc_dir)'
 
 gwsim: $(sim_objs) dmk.o dmkx.o gwdecode.o gwmedia.o secsize.o crc.o \
 	msg.o
 	$(LINK.c) $^ $(LOADLIBES) $(LDLIBS) -o '$@'
 
-mkdmk.o: CFLAGS += -I'$(inc_dir)'
+mkdmk.o: override CPPFLAGS += -I'$(inc_dir)'
 
 mkdmk: mkdmk.o dmk.o crc.o
 	$(LINK.c) $^ $(LOADLIBES) $(LDLIBS) -o '$@'
 
 # Unit tests: sources live in tests/ but include the code under test
 # from src/, so they need -I to find those headers.
-$(check_objs): CFLAGS += -I'$(inc_dir)'
+$(check_objs): override CPPFLAGS += -I'$(inc_dir)'
 
 test_crc: test_crc.o crc.o
 
