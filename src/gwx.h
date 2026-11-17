@@ -20,7 +20,7 @@ extern "C" {
 
 
 /* Maximum size of a tick timing pulse encoded as an 8-bit sequence for GW. */
-#define GWCODE_MAX	11
+#define GWCODE_MAX	12
 
 
 /*

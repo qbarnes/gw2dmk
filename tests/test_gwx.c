@@ -240,6 +240,27 @@ test_encode_ticks(void)
 		CHECK_EQ(ev.npulses, 1);
 		CHECK_EQ(ev.pulse[0], ticks[i]);
 	}
+
+	/* Above the threshold the interval becomes a no-flux area: a
+	 * SPACE of the interval then an ASTABLE of the fill period, each
+	 * opcode introduced by its own 0xFF. */
+	uint8_t	nfa[GWCODE_MAX];
+	uint8_t	want[4];
+
+	CHECK_EQ(encode_ticks(20000, 10000, 90, nfa), 12);
+	CHECK_EQ(nfa[0], 255);
+	CHECK_EQ(nfa[1], FLUXOP_SPACE);
+	gw_write_28(20000, want);
+	CHECK(memcmp(&nfa[2], want, 4) == 0);
+	CHECK_EQ(nfa[6], 255);
+	CHECK_EQ(nfa[7], FLUXOP_ASTABLE);
+	gw_write_28(90, want);
+	CHECK(memcmp(&nfa[8], want, 4) == 0);
+
+	/* At the threshold itself it is still an ordinary interval. */
+	CHECK_EQ(encode_ticks(10000, 10000, 90, nfa), 7);
+	CHECK_EQ(nfa[1], FLUXOP_SPACE);
+	CHECK_EQ(nfa[6], 249);
 }
 
 

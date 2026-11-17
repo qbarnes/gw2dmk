@@ -381,6 +381,7 @@ encode_ticks(uint32_t ticks,
 		sbuf[sbuf_cnt++] = FLUXOP_SPACE;
 		gw_write_28(ticks, &sbuf[sbuf_cnt]);
 		sbuf_cnt += 4;
+		sbuf[sbuf_cnt++] = 255;
 		sbuf[sbuf_cnt++] = FLUXOP_ASTABLE;
 		gw_write_28(nfa_period, &sbuf[sbuf_cnt]);
 		sbuf_cnt += 4;
