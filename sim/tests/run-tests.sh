@@ -307,7 +307,24 @@ grep -q "Failed to seek" "$tmp/d10.log" || fail "no seek failure reported"
 grep -q "Done!" "$tmp/d10.log" && fail "failed write said Done!"
 stop_gwsim
 
-echo "=== test 11: option handling"
+echo "=== test 11: dmk2gw -h 2 switches pin 2 once, past track 43"
+"$bld/mkdmk" -t 77 -s 2 -n 1 -l 0x2940 "$tmp/d11tgt.dmk"
+start_gwsim -D 0:8dd -i "0:$tmp/d11tgt.dmk"
+run_timeout 240 "$bld/dmk2gw" -G "$tmp/pty" -d a -k 3 -h 2 \
+	-U "$tmp/d11.gwlog" "$tmp/golden8.dmk" > "$tmp/d11.log" 2>&1 || \
+	{ cat "$tmp/d11.log"; fail "dmk2gw -h 2"; }
+stop_gwsim
+# Set Pin is command 0x0f.  Pin 2 goes high when the drive is selected
+# and again for track 0, then low once, between the seeks to 43 and 44.
+pins=$(grep -c '^-> 0x0f 0x04 0x02' "$tmp/d11.gwlog")
+[ "$pins" = 3 ] || fail "-h 2 set pin 2 $pins times, not 3"
+awk '/^-> 0x02 0x03 0x2b$/ { seek43 = NR }
+     /^-> 0x02 0x03 0x2c$/ { seek44 = NR }
+     /^-> 0x0f 0x04 0x02 0x00$/ { low = NR }
+     END { exit !(seek43 && low > seek43 && seek44 > low) }' \
+	"$tmp/d11.gwlog" || fail "-h 2 did not switch pin 2 at track 44"
+
+echo "=== test 12: option handling"
 # These need no Greaseweazle: each ends in the usage message, which
 # shows the settings in effect, or in an error.
 opt_usage() {

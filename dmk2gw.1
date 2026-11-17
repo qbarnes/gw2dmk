@@ -254,10 +254,12 @@ adjustments are not worthwhile.
 For more information, see \[lq]Precompensation Further
 Explanation\[rq] in the \fBNOTES\fP section.
 .TP
-.B \-h|\-\-hd {1,2,3,4}
-Controls pin 2 on the floppy drive bus setting it for media type,
-high-density (logic 0) or double-density (logic 1).  The default
-is 4.
+.B \-h|\-\-hd {0,1,2,3,4}
+Controls the HD line, pin 2 on the floppy drive bus, which tells the
+drive the media type.  In the values below, 1 means the line is
+asserted, selecting high density, and 0 means it is not, selecting
+double density.  The line is active low, so asserting it drives the
+pin to logic 0.  The default is 4.
 
 For \fB\-h\~0\%\fP or \fB\-h\~1\%\fP set the HD line to the
 indicated value.

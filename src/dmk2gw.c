@@ -835,10 +835,12 @@ dmk2gw(struct cmd_settings *cmd_set,
 			struct dmk_track *trkp =  &dmkf->track[t][s];
 			eti.side = s;
 
-			/* -h modes 2 and 3 vary density select by side:
-			 * 2 = low/high, 3 = high/low. */
-			if (cmd_set->hd == 2 || cmd_set->hd == 3) {
-				int densel = ((cmd_set->hd == 2) == (s == 1)) ?
+			/* -h modes 2 and 3 switch the HD line past track
+			 * 43, where an 8-inch drive wants reduced write
+			 * current: 2 = low then high, 3 = high then low. */
+			if ((cmd_set->hd == 2 || cmd_set->hd == 3) &&
+			    s == 0 && (t == 0 || t == 44)) {
+				int densel = ((cmd_set->hd == 3) != (t > 43)) ?
 						DS_HD : DS_DD;
 
 				if (gw_set_pin(cmd_set->fdd.gwfd, 2,
@@ -1076,7 +1078,7 @@ main(int argc, char **argv)
 		break;
 	case 2:
 	case 3:
-		/* Varies by side; set in dmk2gw(). */
+		/* Varies by track; set in dmk2gw(). */
 		cmd_settings.fdd.densel = DS_NOTSET;
 		break;
 	case 4:
